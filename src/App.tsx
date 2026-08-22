@@ -1,0 +1,344 @@
+import React, { useState, useEffect } from 'react';
+import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, Language } from './types';
+import { initialSettings, initialCategories, initialItems } from './data/initialData';
+import { Navbar } from './components/Navbar';
+import { BottomNav, TabType } from './components/BottomNav';
+import { HomeView } from './components/HomeView';
+import { MenuView } from './components/MenuView';
+import { StoryView } from './components/StoryView';
+import { ContactView } from './components/ContactView';
+import { AdminView } from './components/AdminView';
+import { WaiterCallModal } from './components/WaiterCallModal';
+import { ProductDetailModal } from './components/ProductDetailModal';
+import { Loader2 } from 'lucide-react';
+
+export function App() {
+  const u = new URLSearchParams(window.location.search).get('u') || 'admin-1';
+  // State
+  const [settings, setSettings] = useState<RestaurantSettings>(initialSettings);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [items, setItems] = useState<MenuItem[]>(initialItems);
+  const [tables, setTables] = useState<TableItem[]>([]);
+  const [waiterCalls, setWaiterCalls] = useState<WaiterCall[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Navigation & UI State
+  const [activeTab, setActiveTab] = useState<TabType>('home');
+  const [selectedLang, setSelectedLang] = useState<Language>('TR');
+  const [selectedCategoryForMenu, setSelectedCategoryForMenu] = useState<string | undefined>(undefined);
+  const [tableNumber, setTableNumber] = useState<string | null>(null);
+
+  // Modals
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isWaiterCallOpen, setIsWaiterCallOpen] = useState(false);
+  const [selectedDetailItem, setSelectedDetailItem] = useState<MenuItem | null>(null);
+
+  // Extract table number from URL query (e.g. ?masa=4 or ?table=4)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const masa = params.get('masa') || params.get('table');
+    if (masa) {
+      setTableNumber(masa);
+    }
+  }, []);
+
+  // Fetch Menu Bundle from Express Backend
+  const loadMenuData = async () => {
+    try {
+      const res = await fetch(`/api/menu?u=${u}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.settings) setSettings(data.settings);
+        if (data.categories && data.categories.length > 0) setCategories(data.categories);
+        if (data.items && data.items.length > 0) setItems(data.items);
+        if (data.tables) setTables(data.tables);
+      }
+    } catch (err) {
+      console.warn('API load failed, using local initial data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadWaiterCalls = async () => {
+    try {
+      const res = await fetch(`/api/waiter-calls?u=${u}`);
+      if (res.ok) {
+        const calls = await res.json();
+        setWaiterCalls(calls);
+      }
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    loadMenuData();
+    loadWaiterCalls();
+    const interval = setInterval(loadWaiterCalls, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Admin Actions
+  const handleUpdateSettings = async (newSettings: Partial<RestaurantSettings>) => {
+    const updated = { ...settings, ...newSettings };
+    setSettings(updated);
+    try {
+      await fetch(`/api/settings?u=${u}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updated),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSaveCategory = async (cat: Category) => {
+    setCategories((prev) => {
+      const idx = prev.findIndex((c) => c.id === cat.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = cat;
+        return copy;
+      }
+      return [...prev, cat];
+    });
+    try {
+      await fetch(`/api/categories?u=${u}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cat),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setItems((prev) => prev.filter((i) => i.categoryId !== id));
+    try {
+      await fetch(`/api/categories/${id}?u=${u}`, { method: 'DELETE' });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSaveItem = async (item: MenuItem) => {
+    setItems((prev) => {
+      const idx = prev.findIndex((i) => i.id === item.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = item;
+        return copy;
+      }
+      return [...prev, item];
+    });
+    try {
+      await fetch(`/api/items?u=${u}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleUpdateItemPrice = async (id: string, price: number) => {
+    setItems((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, price } : i))
+    );
+    try {
+      await fetch(`/api/items/${id}/price?u=${u}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ price }),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDeleteItem = async (id: string) => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+    try {
+      await fetch(`/api/items/${id}?u=${u}`, { method: 'DELETE' });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleAddTable = async (table: TableItem) => {
+    setTables((prev) => [...prev, table]);
+    try {
+      await fetch(`/api/tables?u=${u}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(table),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleDeleteTable = async (id: string) => {
+    setTables((prev) => prev.filter((t) => t.id !== id));
+    try {
+      await fetch(`/api/tables/${id}?u=${u}`, { method: 'DELETE' });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSendWaiterCall = async (tableNum: string, type: 'waiter' | 'bill') => {
+    try {
+      const res = await fetch(`/api/waiter-call?u=${new URLSearchParams(window.location.search).get('u') || 'admin-1'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tableNumber: tableNum, type }),
+      });
+      if (res.ok) {
+        const call = await res.json();
+        setWaiterCalls((prev) => [call, ...prev]);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleCompleteWaiterCall = async (id: string) => {
+    setWaiterCalls((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, status: 'completed' } : c))
+    );
+    try {
+      await fetch(`/api/waiter-calls/${id}/complete?u=${u}`, { method: 'PATCH' });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const pendingCallsCount = waiterCalls.filter((c) => c.status === 'pending').length;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#0c0c0e] flex flex-col items-center justify-center text-[#f5e6d3] space-y-4">
+        <Loader2 className="w-8 h-8 text-[#e5a962] animate-spin" />
+        <p className="text-xs font-cinzel tracking-widest uppercase text-[#8c847d]">
+          {settings.name} Menüsü Yükleniyor...
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0c0c0e] text-[#f3f3f6] flex flex-col selection:bg-[#e5a962]/30 selection:text-[#f5c278]">
+      {/* Top Navbar */}
+      <Navbar
+        settings={settings}
+        lang={selectedLang}
+        onSelectLang={setSelectedLang}
+        tableNumber={tableNumber}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        onOpenWaiterCall={() => setIsWaiterCallOpen(true)}
+        pendingCallsCount={pendingCallsCount}
+      />
+
+      {/* Main Tab Views */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-4 pb-20">
+        {activeTab === 'home' && (
+          <HomeView
+            settings={settings}
+            categories={categories}
+            lang={selectedLang}
+            onGoToMenu={(catId) => {
+              setSelectedCategoryForMenu(catId);
+              setActiveTab('menu');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onGoToStory={() => {
+              setActiveTab('story');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onGoToContact={() => {
+              setActiveTab('contact');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeTab === 'menu' && (
+          <MenuView
+            categories={categories}
+            items={items}
+            lang={selectedLang}
+            initialCategoryId={selectedCategoryForMenu}
+            onOpenItemDetail={(item) => setSelectedDetailItem(item)}
+          />
+        )}
+
+        {activeTab === 'story' && (
+          <StoryView
+            settings={settings}
+            lang={selectedLang}
+            onGoToMenu={() => {
+              setActiveTab('menu');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeTab === 'contact' && (
+          <ContactView settings={settings} lang={selectedLang} />
+        )}
+
+        {/* Footer */}
+        <div className="mt-12 text-center pb-6">
+          <p className="text-[10px] tracking-widest text-[#8c847d] uppercase font-semibold opacity-60">
+            &copy; {new Date().getFullYear()} PolimerSoft. Tüm hakları saklıdır.
+          </p>
+        </div>
+      </main>
+
+      {/* Bottom Tab Navigation */}
+      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+
+      {/* Modals */}
+      <ProductDetailModal
+        item={selectedDetailItem}
+        lang={selectedLang}
+        onClose={() => setSelectedDetailItem(null)}
+      />
+
+      {isWaiterCallOpen && (
+        <WaiterCallModal
+          tables={tables}
+          currentTable={tableNumber}
+          onClose={() => setIsWaiterCallOpen(false)}
+          onSendCall={handleSendWaiterCall}
+        />
+      )}
+
+      {isAdminOpen && (
+        <AdminView
+          settings={settings}
+          categories={categories}
+          items={items}
+          tables={tables}
+          waiterCalls={waiterCalls}
+          onUpdateSettings={handleUpdateSettings}
+          onSaveCategory={handleSaveCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onSaveItem={handleSaveItem}
+          onUpdateItemPrice={handleUpdateItemPrice}
+          onDeleteItem={handleDeleteItem}
+          onAddTable={handleAddTable}
+          onDeleteTable={handleDeleteTable}
+          onCompleteWaiterCall={handleCompleteWaiterCall}
+          onClose={() => setIsAdminOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

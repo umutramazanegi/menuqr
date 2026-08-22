@@ -1,0 +1,1905 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Category,
+  MenuItem,
+  RestaurantSettings,
+  TableItem,
+  WaiterCall,
+  DbStatus,
+} from '../types';
+import {
+  Shield,
+  Settings,
+  Utensils,
+  Layers,
+  QrCode,
+  Database,
+  Bell,
+  Plus,
+  Edit2,
+  Trash2,
+  Save,
+  Check,
+  RefreshCw,
+  Copy,
+  ExternalLink,
+  Lock,
+  Unlock,
+  Printer,
+  Download,
+  AlertTriangle,
+  Server,
+  ArrowUpDown,
+  Image as ImageIcon,
+  Sparkles,
+  MapPin,
+  CheckCircle2,
+} from 'lucide-react';
+import { motion } from 'motion/react';
+import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
+import { ImagePickerModal } from './ImagePickerModal';
+
+interface AdminViewProps {
+  settings: RestaurantSettings;
+  categories: Category[];
+  items: MenuItem[];
+  tables: TableItem[];
+  waiterCalls: WaiterCall[];
+  onUpdateSettings: (newSettings: Partial<RestaurantSettings>) => Promise<void>;
+  onSaveCategory: (category: Category) => Promise<void>;
+  onDeleteCategory: (id: string) => Promise<void>;
+  onSaveItem: (item: MenuItem) => Promise<void>;
+  onUpdateItemPrice: (id: string, price: number) => Promise<void>;
+  onDeleteItem: (id: string) => Promise<void>;
+  onAddTable: (table: TableItem) => Promise<void>;
+  onDeleteTable: (id: string) => Promise<void>;
+  onCompleteWaiterCall: (id: string) => Promise<void>;
+  onClose: () => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({
+  settings,
+  categories,
+  items,
+  tables,
+  waiterCalls,
+  onUpdateSettings,
+  onSaveCategory,
+  onDeleteCategory,
+  onSaveItem,
+  onUpdateItemPrice,
+  onDeleteItem,
+  onAddTable,
+  onDeleteTable,
+  onCompleteWaiterCall,
+  onClose,
+}) => {
+  // Authentication State
+  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string } | null>(null);
+  const isAuthenticated = currentUser !== null;
+  const isSuperAdmin = currentUser?.role === 'superadmin';
+
+  const [usernameInput, setUsernameInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState(false);
+
+  // Math Captcha State
+  const [mathNum1, setMathNum1] = useState(Math.floor(Math.random() * 9) + 1);
+  const [mathNum2, setMathNum2] = useState(Math.floor(Math.random() * 9) + 1);
+  const [mathAnswer, setMathAnswer] = useState('');
+  const [mathError, setMathError] = useState(false);
+
+  // Active Admin Tab
+  const [activeTab, setActiveTab] = useState<
+    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users'
+  >('items');
+
+  // Image Picker Modal state
+  const [imagePickerConfig, setImagePickerConfig] = useState<{
+    isOpen: boolean;
+    title: string;
+    currentUrl: string;
+    onSelect: (url: string) => void;
+  } | null>(null);
+
+  // Users State
+  const [users, setUsers] = useState<any[]>([]);
+  const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<any | null>(null);
+
+  // Form States
+  const [settingsForm, setSettingsForm] = useState<RestaurantSettings>({ ...settings });
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [isCatModalOpen, setIsCatModalOpen] = useState(false);
+
+  // Quick Price Edit state
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [tempPriceValue, setTempPriceValue] = useState<string>('');
+
+  // QR Code generator state
+  const [selectedQrTable, setSelectedQrTable] = useState<string>('all');
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+
+  // MSSQL Status state
+  const [dbStatus, setDbStatus] = useState<DbStatus | null>(null);
+  const [isMigrating, setIsMigrating] = useState(false);
+  const [migrationResult, setMigrationResult] = useState<string | null>(null);
+  const [rawSql, setRawSql] = useState<string>('');
+  const [sqlCopied, setSqlCopied] = useState(false);
+
+  // Filter items in admin by category
+  const [selectedAdminCategory, setSelectedAdminCategory] = useState<string>('all');
+
+  // Load DB status & Schema SQL
+  const fetchDbStatus = async () => {
+    try {
+      const res = await fetch('/api/db/status');
+      const data = await res.json();
+      setDbStatus(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const fetchRawSql = async () => {
+    try {
+      const res = await fetch('/api/db/schema-sql');
+      const data = await res.json();
+      setRawSql(data.sql || '');
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const fetchUsers = async () => {
+    try {
+      const res = await fetch('/api/users');
+      const data = await res.json();
+      setUsers(data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchDbStatus();
+      fetchRawSql();
+      if (isSuperAdmin) {
+        fetchUsers();
+      }
+    }
+  }, [isAuthenticated, isSuperAdmin]);
+
+  // Generate Master QR
+  useEffect(() => {
+    const baseUrl = currentUser ? `${window.location.origin}?u=${currentUser.id}` : window.location.origin;
+    const url =
+      selectedQrTable === 'all'
+        ? baseUrl
+        : `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}masa=${selectedQrTable}`;
+    fetch(`/api/qr?text=${encodeURIComponent(url)}`)
+      .then((r) => r.json())
+      .then((data) => setQrCodeDataUrl(data.qrDataUrl))
+      .catch((e) => console.error(e));
+  }, [selectedQrTable, currentUser]);
+
+  // Handle PIN Login
+  const handlePinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    // Check Math Captcha First
+    if (parseInt(mathAnswer) !== mathNum1 + mathNum2) {
+      setMathError(true);
+      setPinError(false);
+      // Regenerate math question on error
+      setMathNum1(Math.floor(Math.random() * 9) + 1);
+      setMathNum2(Math.floor(Math.random() * 9) + 1);
+      setMathAnswer('');
+      return;
+    }
+    
+    setMathError(false);
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: usernameInput, pin: pinInput })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCurrentUser(data.user);
+        setPinError(false);
+        // Default tab based on role
+        if (data.user.role === 'superadmin') {
+           setActiveTab('branding');
+        } else {
+           setActiveTab('items');
+        }
+      } else {
+        setPinError(true);
+        setMathNum1(Math.floor(Math.random() * 9) + 1);
+        setMathNum2(Math.floor(Math.random() * 9) + 1);
+        setMathAnswer('');
+      }
+    } catch (err) {
+      console.error(err);
+      setPinError(true);
+    }
+  };
+
+  // Trigger MSSQL Migration
+  const handleMigrateMssql = async () => {
+    setIsMigrating(true);
+    setMigrationResult(null);
+    try {
+      const res = await fetch('/api/db/migrate', { method: 'POST' });
+      const data = await res.json();
+      setMigrationResult(data.message);
+      fetchDbStatus();
+    } catch (e: any) {
+      setMigrationResult('MSSQL migration hatası: ' + e.message);
+    } finally {
+      setIsMigrating(false);
+    }
+  };
+
+  // Reconnect MSSQL
+  const handleReconnectMssql = async () => {
+    try {
+      const res = await fetch('/api/db/reconnect', { method: 'POST' });
+      const data = await res.json();
+      setDbStatus(data.status);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  // PIN Login Gate
+  if (!isAuthenticated) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="w-full max-w-sm rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 text-center space-y-5 shadow-2xl"
+        >
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#e5a962]/20 border border-[#e5a962]/40 text-[#e5a962] flex items-center justify-center">
+            <Lock className="w-7 h-7" />
+          </div>
+
+          <div>
+            <h3 className="text-lg font-bold font-cinzel text-[#f5e6d3]">
+              Yönetici Paneli Girişi
+            </h3>
+            <p className="text-xs text-[#8c847d] mt-1">
+              Lütfen kullanıcı adı ve şifrenizi giriniz.
+            </p>
+          </div>
+
+          <form onSubmit={handlePinSubmit} className="space-y-4 text-left">
+            {/* Username Input */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
+                Kullanıcı Adı
+              </label>
+              <input
+                type="text"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                placeholder="Kullanıcı Adınız"
+                className="w-full px-3.5 py-3 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]"
+                required
+              />
+            </div>
+
+            {/* PIN Input */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
+                Şifre
+              </label>
+              <input
+                type="password"
+                maxLength={8}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Şifreniz"
+                className="w-full text-center tracking-widest text-2xl py-3 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-[#e5a962] font-mono focus:outline-none focus:border-[#e5a962]"
+                required
+              />
+              {pinError && (
+                <p className="text-xs text-red-400 font-medium text-center mt-1">Hatalı kullanıcı adı veya şifre! Lütfen tekrar deneyin.</p>
+              )}
+            </div>
+
+            {/* Math Captcha */}
+            <div className="space-y-1 pt-2">
+              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
+                Robot Değilim ( {mathNum1} + {mathNum2} = ? )
+              </label>
+              <input
+                type="number"
+                value={mathAnswer}
+                onChange={(e) => setMathAnswer(e.target.value)}
+                placeholder="Sonucu giriniz"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]"
+                required
+              />
+              {mathError && (
+                <p className="text-xs text-red-400 font-medium mt-1">Matematik işlemi hatalı!</p>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-2.5 rounded-xl bg-[#1d1b26] text-[#8c847d] hover:text-white text-xs font-semibold transition"
+              >
+                İptal
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition"
+              >
+                Giriş Yap
+              </button>
+            </div>
+          </form>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // Filtered items for management
+  const displayedAdminItems =
+    selectedAdminCategory === 'all'
+      ? items
+      : items.filter((i) => i.categoryId === selectedAdminCategory);
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0c0c0e] text-[#f3f3f6] overflow-hidden">
+      {/* Top Admin Header */}
+      <header className="flex-shrink-0 bg-[#121118] border-b border-[#23212c] px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-[#e5a962]/20 text-[#e5a962] border border-[#e5a962]/30">
+            <Shield className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold font-cinzel text-[#f5e6d3] flex items-center gap-2">
+              {settings.name} <span className="text-xs text-[#e5a962] font-sans font-normal">Yönetim Paneli</span>
+            </h1>
+            <p className="text-[11px] text-[#8c847d]">Restoran Yönetim Sistemi</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* MSSQL status badge */}
+          {isSuperAdmin && (
+            <div
+              onClick={() => setActiveTab('mssql')}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
+                dbStatus?.connected
+                  ? 'bg-green-950/60 border-green-700/50 text-green-400'
+                  : 'bg-amber-950/60 border-amber-700/50 text-amber-300'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span>
+                {dbStatus?.connected ? `MSSQL Aktif (${dbStatus.latencyMs}ms)` : 'MSSQL Sunucu Modu'}
+              </span>
+            </div>
+          )}
+
+          <button
+            onClick={onClose}
+            className="px-3.5 py-1.5 rounded-xl bg-[#1f1d29] hover:bg-[#2c293a] text-xs font-semibold text-[#c8c0b6] transition"
+          >
+            Menüye Dön
+          </button>
+        </div>
+      </header>
+
+      {/* Admin Nav Tabs */}
+      <div className="flex-shrink-0 bg-[#15141d] border-b border-[#24222f] px-4 overflow-x-auto no-scrollbar flex gap-1 pt-2">
+        {[
+          { id: 'items', label: 'Ürünler & Fiyatlar', icon: Utensils, count: items.length },
+          { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
+          ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
+          { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
+          ...(isSuperAdmin ? [{ id: 'mssql', label: 'MSSQL Veritabanı & Dokploy', icon: Database }] : []),
+          ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
+          {
+            id: 'calls',
+            label: 'Çağrılar / Sipariş',
+            icon: Bell,
+            count: waiterCalls.filter((c) => c.status === 'pending').length,
+          },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition whitespace-nowrap border-b-2 ${
+                isActive
+                  ? 'bg-[#0c0c0e] text-[#e5a962] border-[#e5a962]'
+                  : 'text-[#8c847d] hover:text-[#c8c0b6] border-transparent'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+              {tab.count !== undefined && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                    isActive ? 'bg-[#e5a962] text-[#0c0c0e]' : 'bg-[#22202c] text-[#8c847d]'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main Tab Content */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
+        {/* ========================================================= */}
+        {/* TAB 1: ÜRÜNLER & FİYATLAR (INLINE FAST EDIT)              */}
+        {/* ========================================================= */}
+        {activeTab === 'items' && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-[#8c847d] uppercase tracking-wider">
+                  Kategoriye Göre Filtrele:
+                </span>
+                <select
+                  value={selectedAdminCategory}
+                  onChange={(e) => setSelectedAdminCategory(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs font-semibold text-[#f5e6d3] focus:outline-none focus:border-[#e5a962]"
+                >
+                  <option value="all">Tüm Kategoriler ({items.length} Ürün)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({items.filter((i) => i.categoryId === c.id).length})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                onClick={() => {
+                  setEditingItem({
+                    id: `item-${Date.now()}`,
+                    categoryId: categories[0]?.id || 'cat-semaver',
+                    name: '',
+                    nameEn: '',
+                    nameKu: '',
+                    description: '',
+                    price: 150,
+                    currency: 'TL',
+                    image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=500&q=80',
+                    isAvailable: true,
+                    order: items.length + 1,
+                  });
+                  setIsItemModalOpen(true);
+                }}
+                className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Yeni Ürün Ekle</span>
+              </button>
+            </div>
+
+            {/* Products Table / Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {displayedAdminItems.map((item) => {
+                const cat = categories.find((c) => c.id === item.categoryId);
+                const isEditingPrice = editingPriceId === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-2xl bg-[#14131b] border border-[#262432] flex gap-3.5 items-center justify-between"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#1e1c26] flex-shrink-0 border border-[#2e2c3d]">
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-[#1e1c27] text-[#e5a962] font-semibold">
+                            {cat?.name || 'Kategori'}
+                          </span>
+                          {item.badge && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#e5a962] text-[#0c0c0e] font-extrabold">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-bold text-[#f5e6d3] truncate mt-0.5">
+                          {item.name}
+                        </h4>
+                        <p className="text-[11px] text-[#8c847d] truncate">{item.description}</p>
+                      </div>
+                    </div>
+
+                    {/* Price & Actions */}
+                    <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                      {/* Fast Inline Price Editor */}
+                      {isEditingPrice ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            value={tempPriceValue}
+                            onChange={(e) => setTempPriceValue(e.target.value)}
+                            autoFocus
+                            className="w-20 px-2 py-1 rounded-lg bg-[#1e1c26] border border-[#e5a962] text-xs font-bold text-[#e5a962] text-right"
+                          />
+                          <button
+                            onClick={async () => {
+                              const newPrice = parseFloat(tempPriceValue);
+                              if (!isNaN(newPrice)) {
+                                await onUpdateItemPrice(item.id, newPrice);
+                              }
+                              setEditingPriceId(null);
+                            }}
+                            className="p-1 rounded-lg bg-green-600 text-white hover:bg-green-500"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setEditingPriceId(item.id);
+                            setTempPriceValue(String(item.price));
+                          }}
+                          className="group/p flex items-baseline gap-1 px-2.5 py-1 rounded-lg bg-[#1d1b26] hover:bg-[#282635] border border-[#2e2c3d] text-sm font-extrabold text-[#e5a962] transition"
+                          title="Fiyatı Değiştir (Tıkla)"
+                        >
+                          <span>{item.price} TL</span>
+                          <Edit2 className="w-3 h-3 text-[#8c847d] group-hover/p:text-[#e5a962]" />
+                        </button>
+                      )}
+
+                      {/* Edit / Delete Buttons */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setEditingItem({ ...item });
+                            setIsItemModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-[#1e1c26] hover:bg-[#2b2836] text-[#c8c0b6] hover:text-[#e5a962] transition"
+                          title="Düzenle"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`"${item.name}" ürününü silmek istediğinize emin misiniz?`)) {
+                              onDeleteItem(item.id);
+                            }
+                          }}
+                          className="p-1.5 rounded-lg bg-[#1e1c26] hover:bg-red-950/60 text-[#c8c0b6] hover:text-red-400 transition"
+                          title="Sil"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 2: KATEGORİ YÖNETİMİ                                  */}
+        {/* ========================================================= */}
+        {activeTab === 'categories' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
+              <div>
+                <h3 className="text-sm font-bold text-[#f5e6d3]">Menü Kategorileri</h3>
+                <p className="text-xs text-[#8c847d]">
+                  Sıralamayı ve kategorilerin görsel ve başlıklarını özelleştirin
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingCategory({
+                    id: `cat-${Date.now()}`,
+                    name: '',
+                    nameEn: '',
+                    nameKu: '',
+                    subtitle: 'İçecek Çeşitleri',
+                    subtitleEn: 'Beverage Selections',
+                    subtitleKu: 'Cûreyên Vexwarinê',
+                    image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=600&q=80',
+                    order: categories.length + 1,
+                    isActive: true,
+                  });
+                  setIsCatModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5a962] text-[#0c0c0e] font-bold text-xs shadow-md"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Yeni Kategori Ekle</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {categories.map((cat) => {
+                const count = items.filter((i) => i.categoryId === cat.id).length;
+                return (
+                  <div
+                    key={cat.id}
+                    className="p-4 rounded-2xl bg-[#14131b] border border-[#262432] space-y-3 flex flex-col justify-between"
+                  >
+                    <div className="flex gap-3 items-center">
+                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#1e1c26] flex-shrink-0 border border-[#2e2c3d]">
+                        <img
+                          src={cat.image}
+                          alt={cat.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[10px] text-[#e5a962] uppercase font-semibold">
+                          {cat.subtitle}
+                        </span>
+                        <h4 className="text-sm font-bold text-[#f5e6d3] truncate">{cat.name}</h4>
+                        <span className="text-xs text-[#8c847d]">{count} Ürün Mevcut</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-[#23212d]">
+                      <span className="text-[11px] text-[#8c847d]">Sıra: #{cat.order}</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setEditingCategory({ ...cat });
+                            setIsCatModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-[#1e1c26] text-[#c8c0b6] hover:text-[#e5a962]"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`"${cat.name}" kategorisini ve altındaki ürünleri silmek istediğinize emin misiniz?`)) {
+                              onDeleteCategory(cat.id);
+                            }
+                          }}
+                          className="p-1.5 rounded-lg bg-[#1e1c26] text-[#c8c0b6] hover:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 3: RESTORAN & MARKA ÖZELLEŞTİRME (MULTI-TENANCY)      */}
+        {/* ========================================================= */}
+        {activeTab === 'branding' && (
+          <div className="space-y-6">
+            {/* 1-Click Regional Preset Themes (Urfa, Mardin, Diyarbakır, Antep, İstanbul) */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-[#e5a962]" />
+                  <div>
+                    <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">
+                      1-Tıkla Şehir & Yöre Önayarı (Urfa, Mardin, Diyarbakır, Antep, İstanbul)
+                    </h3>
+                    <p className="text-xs text-[#8c847d]">
+                      Sitenizi başka bir müşteriye/şehre uyarlamak için tek tıkla tüm görselleri, sloganları ve hikayeyi o yöreye dönüştürün.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+                {regionalPresets.map((preset) => {
+                  const isCurrent = settingsForm.name === preset.settings.name;
+                  return (
+                    <div
+                      key={preset.id}
+                      className={`relative rounded-xl overflow-hidden border p-3.5 transition flex flex-col justify-between space-y-3 bg-[#171622] ${
+                        isCurrent
+                          ? 'border-[#e5a962] ring-2 ring-[#e5a962]/30 shadow-lg'
+                          : 'border-[#292637] hover:border-[#443f5b]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-[#39354c]">
+                          <img
+                            src={preset.previewImage}
+                            alt={preset.cityName}
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#e5a962]/20 text-[#f5c278] font-bold inline-block mb-1">
+                            {preset.badge}
+                          </span>
+                          <h4 className="text-xs font-bold text-[#f5e6d3] truncate">
+                            {preset.cityName}
+                          </h4>
+                          <p className="text-[11px] text-[#8c847d] line-clamp-2 leading-relaxed">
+                            {preset.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            ...preset.settings,
+                          }));
+                          alert(`"${preset.cityName}" teması ve yöresel görselleri uygulandı. Değişiklikleri kalıcı yapmak için "Değişiklikleri Kaydet" butonuna tıklayınız.`);
+                        }}
+                        className={`w-full py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                          isCurrent
+                            ? 'bg-[#e5a962] text-[#0c0c0e]'
+                            : 'bg-[#222030] hover:bg-[#2e2a40] text-[#f5e6d3] border border-[#37334a]'
+                        }`}
+                      >
+                        {isCurrent ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Mevcut Aktif Tema</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-3.5 h-3.5 text-[#e5a962]" />
+                            <span>Bu Yöre Temasını Uygula</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Visual Media & Image Manager */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">
+                    Site Görsel & Medya Yöneticisi
+                  </h3>
+                  <p className="text-xs text-[#8c847d]">
+                    Logo, ana sayfa kapak görseli, hikaye görseli ve mekan fotoğraflarını yönetin.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {/* Logo */}
+                <div className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                  <span className="text-xs font-semibold text-[#8c847d] uppercase block">
+                    Restoran Logosu
+                  </span>
+                  <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45] flex items-center justify-center">
+                    {settingsForm.logo ? (
+                      <img
+                        src={settingsForm.logo}
+                        alt="Logo"
+                        className="w-full h-full object-contain p-2"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <ImageIcon className="w-8 h-8 text-[#555]" />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: 'Restoran Logosu Seç / Değiştir',
+                        currentUrl: settingsForm.logo,
+                        onSelect: (url) => setSettingsForm({ ...settingsForm, logo: url }),
+                      })
+                    }
+                    className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Logo Değiştir</span>
+                  </button>
+                </div>
+
+                {/* Hero Banner */}
+                <div className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                  <span className="text-xs font-semibold text-[#8c847d] uppercase block">
+                    Ana Sayfa Kapak Görseli (Hero)
+                  </span>
+                  <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45]">
+                    {settingsForm.heroImage ? (
+                      <img
+                        src={settingsForm.heroImage}
+                        alt="Hero"
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <ImageIcon className="w-8 h-8 text-[#555]" />
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: 'Ana Sayfa Kapak Görseli Seç / Değiştir',
+                        currentUrl: settingsForm.heroImage,
+                        onSelect: (url) => setSettingsForm({ ...settingsForm, heroImage: url }),
+                      })
+                    }
+                    className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Kapak Görselini Değiştir</span>
+                  </button>
+                </div>
+
+                {/* Story Image */}
+                <div className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                  <span className="text-xs font-semibold text-[#8c847d] uppercase block">
+                    Hikayemiz / Tarihçe Görseli
+                  </span>
+                  <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45]">
+                    {settingsForm.storyImage ? (
+                      <img
+                        src={settingsForm.storyImage}
+                        alt="Story"
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <ImageIcon className="w-8 h-8 text-[#555]" />
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: 'Hikaye & Tarihçe Görseli Seç / Değiştir',
+                        currentUrl: settingsForm.storyImage,
+                        onSelect: (url) => setSettingsForm({ ...settingsForm, storyImage: url }),
+                      })
+                    }
+                    className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Hikaye Görselini Değiştir</span>
+                  </button>
+                </div>
+
+                {/* Gallery Image 1 */}
+                <div className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                  <span className="text-xs font-semibold text-[#8c847d] uppercase block">
+                    Tarihi Atmosfer Galeri Görseli 1
+                  </span>
+                  <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45]">
+                    <img
+                      src={
+                        settingsForm.galleryImage1 ||
+                        'https://images.unsplash.com/photo-1568084680786-a84f91d1153c?auto=format&fit=crop&w=600&q=80'
+                      }
+                      alt="Galeri 1"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: 'Galeri Görseli 1 Seç / Değiştir',
+                        currentUrl: settingsForm.galleryImage1 || '',
+                        onSelect: (url) => setSettingsForm({ ...settingsForm, galleryImage1: url }),
+                      })
+                    }
+                    className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Galeri 1 Değiştir</span>
+                  </button>
+                </div>
+
+                {/* Gallery Image 2 */}
+                <div className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                  <span className="text-xs font-semibold text-[#8c847d] uppercase block">
+                    Tarihi Atmosfer Galeri Görseli 2
+                  </span>
+                  <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45]">
+                    <img
+                      src={
+                        settingsForm.galleryImage2 ||
+                        'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=600&q=80'
+                      }
+                      alt="Galeri 2"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: 'Galeri Görseli 2 Seç / Değiştir',
+                        currentUrl: settingsForm.galleryImage2 || '',
+                        onSelect: (url) => setSettingsForm({ ...settingsForm, galleryImage2: url }),
+                      })
+                    }
+                    className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Galeri 2 Değiştir</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* General Settings Form */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+                    Restoran Metinleri & İletişim Bilgileri
+                  </h3>
+                  <p className="text-xs text-[#8c847d]">
+                    Restoran adını, sloganlarını, adresini ve PIN kodunu güncelleyin.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onUpdateSettings(settingsForm);
+                    alert('Restoran bilgileri başarıyla kaydedildi!');
+                  }}
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Değişiklikleri Kaydet</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Restoran Adı
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.name}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Hoş Geldiniz Sloganı
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.slogan}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, slogan: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Atmosferik Alıntı / Karşılama Sözü
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={settingsForm.quote}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, quote: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Telefon Numarası
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.phone}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    E-Posta Adresi
+                  </label>
+                  <input
+                    type="email"
+                    value={settingsForm.email}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Açık Adres
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.address}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Hafta İçi Çalışma Saatleri
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.hoursWeekday}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, hoursWeekday: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Yönetici Giriş PIN Kodu
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.adminPin}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, adminPin: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Tarihçe & Hikaye Metni
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={settingsForm.storyText}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, storyText: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 4: MASA & QR KOD ÜRETİCİ (YAZDIRMA VE İNDİRME)         */}
+        {/* ========================================================= */}
+        {activeTab === 'qr' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* QR Preview Card */}
+              <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] text-center space-y-4 flex flex-col items-center justify-center">
+                <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+                  {selectedQrTable === 'all'
+                    ? `${settings.name} Ana Menü QR Kodu`
+                    : `${settings.name} - Masa ${selectedQrTable} QR Kodu`}
+                </h3>
+                <p className="text-xs text-[#8c847d]">
+                  Müşteriler bu QR kodu telefon kamerasıyla okuttuğunda doğrudan dijital menüye ulaşır.
+                </p>
+
+                {qrCodeDataUrl ? (
+                  <div className="p-4 rounded-2xl bg-white border-4 border-[#e5a962] shadow-xl inline-block">
+                    <img
+                      src={qrCodeDataUrl}
+                      alt="QR Kod"
+                      className="w-56 h-56 object-contain"
+                    />
+                    <div className="mt-2 text-center text-[#0c0c0e] font-cinzel font-bold text-xs">
+                      {settings.name} • {selectedQrTable === 'all' ? 'QR MENÜ' : `MASA ${selectedQrTable}`}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="w-56 h-56 flex items-center justify-center text-xs text-[#8c847d]">
+                    QR Kod oluşturuluyor...
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-2">
+                  <a
+                    href={qrCodeDataUrl}
+                    download={`QR_Menu_${settings.name}_Masa_${selectedQrTable}.png`}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>PNG İndir</span>
+                  </a>
+                  <button
+                    onClick={() => window.print()}
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1f1d2a] hover:bg-[#2c293a] text-white text-xs font-semibold"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Yazdır</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Table Management & Selection */}
+              <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[#f5e6d3]">Masa Listesi & QR Seçimi</h3>
+                  <button
+                    onClick={() => {
+                      const nextNum = tables.length + 1;
+                      onAddTable({
+                        id: String(Date.now()),
+                        number: nextNum,
+                        name: `Masa ${nextNum}`,
+                      });
+                    }}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1f1d2a] hover:bg-[#2c293a] text-[#e5a962] text-xs font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Yeni Masa Ekle</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  <button
+                    onClick={() => setSelectedQrTable('all')}
+                    className={`w-full p-3 rounded-xl text-left text-xs font-bold transition flex items-center justify-between ${
+                      selectedQrTable === 'all'
+                        ? 'bg-[#e5a962] text-[#0c0c0e]'
+                        : 'bg-[#1b1924] hover:bg-[#242230] text-[#c8c0b6]'
+                    }`}
+                  >
+                    <span>Genel Ana Menü (Masa Numarasız)</span>
+                    <QrCode className="w-4 h-4" />
+                  </button>
+
+                  {tables.map((t) => {
+                    const isSel = selectedQrTable === String(t.number);
+                    return (
+                      <div
+                        key={t.id}
+                        onClick={() => setSelectedQrTable(String(t.number))}
+                        className={`p-3 rounded-xl text-xs font-bold transition flex items-center justify-between cursor-pointer ${
+                          isSel
+                            ? 'bg-[#e5a962] text-[#0c0c0e]'
+                            : 'bg-[#1b1924] hover:bg-[#242230] text-[#c8c0b6]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <QrCode className="w-4 h-4 opacity-75" />
+                          <span>{t.name}</span>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (confirm(`${t.name} masasını silmek istiyor musunuz?`)) {
+                              onDeleteTable(t.id);
+                            }
+                          }}
+                          className="p-1 rounded text-red-400 hover:text-red-200"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 5: MSSQL VERİTABANI & DOKPLOY CANLI DURUM               */}
+        {/* ========================================================= */}
+        {activeTab === 'mssql' && (
+          <div className="space-y-6">
+            {/* Connection Status Card */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`p-3 rounded-xl border ${
+                      dbStatus?.connected
+                        ? 'bg-green-950/60 border-green-700/50 text-green-400'
+                        : 'bg-amber-950/60 border-amber-700/50 text-amber-400'
+                    }`}
+                  >
+                    <Server className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+                      MSSQL Veritabanı Bağlantı Durumu
+                    </h3>
+                    <p className="text-xs text-[#8c847d]">
+                      {dbStatus?.connected
+                        ? `MSSQL Sunucusuna Başarıyla Bağlı (${dbStatus.latencyMs} ms gecikme)`
+                        : 'MSSQL Sunucu Bağlantısı Bekleniyor (Yerel Yedek Veri Depolama Aktif)'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleReconnectMssql}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1e1c28] hover:bg-[#2b2838] text-xs font-semibold text-[#f5e6d3]"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Bağlantıyı Yeniden Dene</span>
+                  </button>
+                  <button
+                    disabled={isMigrating}
+                    onClick={handleMigrateMssql}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>{isMigrating ? 'Tablolar Oluşturuluyor...' : 'MSSQL Tablolarını Oluştur & Eşitle'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {migrationResult && (
+                <div className="p-4 rounded-xl bg-[#192b1d] border border-green-500/40 text-xs text-green-300">
+                  {migrationResult}
+                </div>
+              )}
+
+              {/* Connection Specs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Sunucu IP</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">213.142.148.209</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Port</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">1433</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Veritabanı</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">qrkd</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Kullanıcı</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">sa</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Dokploy Setup Guide & Raw SQL */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Dokploy Deployment Notes */}
+              <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold font-cinzel text-[#f5e6d3]">
+                    Dokploy & Dockerfile Dağıtım Rehberi
+                  </h4>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-blue-950/60 border border-blue-700/50 text-blue-300 font-bold">
+                    Dockerfile Hazır
+                  </span>
+                </div>
+                <p className="text-xs text-[#8c847d] leading-relaxed">
+                  Dokploy panelinizde <strong>"Application Type: Dockerfile"</strong> seçin. Proje kök dizinindeki <code>Dockerfile</code> otomatik olarak algılanıp derlenecektir.
+                </p>
+
+                <div className="space-y-2">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-bold">Dokploy Ortam Değişkenleri (.env)</span>
+                  <div className="p-3.5 rounded-xl bg-[#0e0d13] border border-[#22202c] font-mono text-[11px] text-[#e5a962] space-y-1">
+                    <p>NODE_ENV=production</p>
+                    <p>PORT=3000</p>
+                    <p>DB_SERVER=213.142.148.209</p>
+                    <p>DB_USER=sa</p>
+                    <p>DB_PASSWORD=Matematik.2587</p>
+                    <p>DB_DATABASE=qrkd</p>
+                    <p>DB_PORT=1433</p>
+                    <p>DB_ENCRYPT=false</p>
+                    <p>ADMIN_PIN=KendiSifreniz</p>
+                  </div>
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-bold">Manuel Docker Çalıştırma Komutu:</span>
+                  <div className="p-2.5 rounded-xl bg-[#0e0d13] border border-[#22202c] font-mono text-[10px] text-[#34d399] break-all">
+                    docker build -t qr-menu . && docker run -d -p 3000:3000 --name qr-menu qr-menu
+                  </div>
+                </div>
+              </div>
+
+              {/* Raw SQL DDL */}
+              <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4 flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold font-cinzel text-[#f5e6d3]">
+                      MSSQL DDL Tablo Şeması
+                    </h4>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(rawSql);
+                        setSqlCopied(true);
+                        setTimeout(() => setSqlCopied(false), 2000);
+                      }}
+                      className="flex items-center gap-1 text-xs text-[#e5a962] hover:underline"
+                    >
+                      {sqlCopied ? <Check className="w-3 h-3 text-green-400" /> : <Copy className="w-3 h-3" />}
+                      <span>{sqlCopied ? 'Kopyalandı' : 'SQL Kopyala'}</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#8c847d]">
+                    SQL Server Management Studio (SSMS) üzerinden doğrudan çalıştırabileceğiniz tablo scripti.
+                  </p>
+                </div>
+
+                <div className="max-h-48 overflow-y-auto p-3 rounded-xl bg-[#0e0d13] border border-[#22202c] font-mono text-[10px] text-[#a8a098]">
+                  <pre>{rawSql || 'SQL Script yükleniyor...'}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 6: GARSON & HESAP ÇAĞRILARI (LIVE ORDERS & CALLS)      */}
+        {/* ========================================================= */}
+        {activeTab === 'calls' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
+              <div>
+                <h3 className="text-sm font-bold text-[#f5e6d3]">Masa Çağrı Bildirimleri</h3>
+                <p className="text-xs text-[#8c847d]">
+                  Müşterilerden gelen canlı garson çağırma ve hesap talepleri
+                </p>
+              </div>
+              <span className="text-xs px-3 py-1 rounded-full bg-[#1e1c27] text-[#e5a962] border border-[#e5a962]/30 font-bold">
+                {waiterCalls.filter((c) => c.status === 'pending').length} Bekleyen Çağrı
+              </span>
+            </div>
+
+            {waiterCalls.length === 0 ? (
+              <div className="p-12 text-center bg-[#14131b] rounded-2xl border border-[#252331] text-xs text-[#8c847d]">
+                Henüz aktif bir garson veya hesap çağrısı bulunmuyor.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {waiterCalls.map((call) => {
+                  const isPending = call.status === 'pending';
+                  return (
+                    <div
+                      key={call.id}
+                      className={`p-4 rounded-2xl border flex items-center justify-between transition ${
+                        isPending
+                          ? 'bg-[#1b1924] border-[#e5a962]/60 shadow-lg'
+                          : 'bg-[#14131b] border-[#22202c] opacity-60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`p-2.5 rounded-xl ${
+                            call.type === 'waiter'
+                              ? 'bg-amber-950/60 text-[#e5a962]'
+                              : 'bg-emerald-950/60 text-emerald-400'
+                          }`}
+                        >
+                          <Bell className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-bold text-[#f5e6d3]">
+                            {call.tableNumber.includes('Masa') ? call.tableNumber : `Masa ${call.tableNumber}`}
+                          </h4>
+                          <p className="text-xs text-[#8c847d]">
+                            {call.type === 'waiter' ? 'Garson Çağrısı' : 'Hesap İsteği'} • Saat: {call.timestamp}
+                          </p>
+                        </div>
+                      </div>
+
+                      {isPending ? (
+                        <button
+                          onClick={() => onCompleteWaiterCall(call.id)}
+                          className="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-bold shadow transition"
+                        >
+                          Tamamlandı Olarak İşaretle
+                        </button>
+                      ) : (
+                        <span className="text-xs text-green-400 font-semibold flex items-center gap-1">
+                          <Check className="w-4 h-4" /> Tamamlandı
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ========================================================= */}
+      {/* TAB 7: KULLANICILAR (USERS)                               */}
+      {/* ========================================================= */}
+      {isSuperAdmin && activeTab === 'users' && (
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-4">
+          <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
+            <div>
+              <h3 className="text-sm font-bold text-[#f5e6d3]">Kullanıcı Yönetimi</h3>
+              <p className="text-xs text-[#8c847d]">Restoran görevlileri ve admin hesapları oluşturun.</p>
+            </div>
+            <button
+              onClick={() => {
+                setEditingUser({ id: `user-${Date.now()}`, username: '', pin: '', role: 'user' });
+                setIsUserModalOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] text-xs font-bold shadow transition"
+            >
+              + Kullanıcı Ekle
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {users.map((u) => (
+              <div key={u.id} className="p-4 rounded-2xl bg-[#14131b] border border-[#252331] flex flex-col justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-[#f5e6d3]">{u.username}</h4>
+                  <p className="text-xs text-[#8c847d] mt-1">Rol: {u.role === 'superadmin' ? 'Ana Admin' : 'Personel'}</p>
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    onClick={() => {
+                      setEditingUser({ ...u, pin: '' }); // pin hidden by default, allow overriding
+                      setIsUserModalOpen(true);
+                    }}
+                    className="flex-1 py-1.5 rounded-lg bg-[#222030] hover:bg-[#2e2a40] text-xs font-bold text-[#f5e6d3] transition"
+                  >
+                    Düzenle
+                  </button>
+                  {u.id !== 'admin-1' && currentUser?.id !== u.id && (
+                    <button
+                      onClick={() => {
+                        setUserToDelete(u);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-bold transition"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: ÜRÜN EKLE / DÜZENLE                                */}
+      {/* ========================================================= */}
+      {isItemModalOpen && editingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+              {items.some((i) => i.id === editingItem.id) ? 'Ürünü Düzenle' : 'Yeni Ürün Ekle'}
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Kategori
+                </label>
+                <select
+                  value={editingItem.categoryId}
+                  onChange={(e) => setEditingItem({ ...editingItem, categoryId: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Ürün Adı (Türkçe)
+                </label>
+                <input
+                  type="text"
+                  value={editingItem.name}
+                  onChange={(e) => setEditingItem({ ...editingItem, name: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Fiyat (TL)
+                  </label>
+                  <input
+                    type="number"
+                    value={editingItem.price}
+                    onChange={(e) => setEditingItem({ ...editingItem, price: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                    Rozet (Badge)
+                  </label>
+                  <select
+                    value={editingItem.badge || ''}
+                    onChange={(e) => setEditingItem({ ...editingItem, badge: (e.target.value as any) || null })}
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                  >
+                    <option value="">Yok</option>
+                    <option value="POPULAR">POPULAR (Popüler)</option>
+                    <option value="TRADITIONAL">TRADITIONAL (Geleneksel)</option>
+                    <option value="CHEF">CHEF (Şefin Özel)</option>
+                    <option value="NEW">NEW (Yeni)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Açıklama / Porsiyon Notu (Örn: "Patlamış mısır ikram edilir")
+                </label>
+                <input
+                  type="text"
+                  value={editingItem.description || ''}
+                  onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Ürün Görseli
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editingItem.image}
+                    onChange={(e) => setEditingItem({ ...editingItem, image: e.target.value })}
+                    placeholder="https://images.unsplash.com/..."
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: `"${editingItem.name || 'Ürün'}" İçin Görsel Seç`,
+                        currentUrl: editingItem.image,
+                        onSelect: (url) => setEditingItem({ ...editingItem, image: url }),
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center gap-1.5 transition shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Görsel Seç</span>
+                  </button>
+                </div>
+                {editingItem.image && (
+                  <div className="mt-2 w-16 h-16 rounded-lg overflow-hidden border border-[#332f45]">
+                    <img
+                      src={editingItem.image}
+                      alt="Önizleme"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsItemModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-[#1f1d2a] text-[#8c847d] text-xs font-semibold"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editingItem.name.trim()) {
+                    alert('Lütfen ürün adını giriniz');
+                    return;
+                  }
+                  await onSaveItem(editingItem);
+                  setIsItemModalOpen(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#e5a962] text-[#0c0c0e] font-bold text-xs"
+              >
+                Kaydet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: KATEGORİ EKLE / DÜZENLE                             */}
+      {/* ========================================================= */}
+      {isCatModalOpen && editingCategory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+              Kategori Düzenle / Ekle
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Kategori Adı
+                </label>
+                <input
+                  type="text"
+                  value={editingCategory.name}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })}
+                  placeholder="Örn: Semaver Çay"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Alt Başlık
+                </label>
+                <input
+                  type="text"
+                  value={editingCategory.subtitle}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, subtitle: e.target.value })}
+                  placeholder="Örn: Sıcak İçecek Çeşitleri"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Kategori Görseli
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editingCategory.image}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, image: e.target.value })}
+                    placeholder="https://images.unsplash.com/..."
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setImagePickerConfig({
+                        isOpen: true,
+                        title: `"${editingCategory.name || 'Kategori'}" İçin Görsel Seç`,
+                        currentUrl: editingCategory.image,
+                        onSelect: (url) => setEditingCategory({ ...editingCategory, image: url }),
+                      })
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center gap-1.5 transition shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>Görsel Seç</span>
+                  </button>
+                </div>
+                {editingCategory.image && (
+                  <div className="mt-2 w-16 h-16 rounded-lg overflow-hidden border border-[#332f45]">
+                    <img
+                      src={editingCategory.image}
+                      alt="Önizleme"
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsCatModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-[#1f1d2a] text-[#8c847d] text-xs font-semibold"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editingCategory.name.trim()) {
+                    alert('Lütfen kategori adını giriniz');
+                    return;
+                  }
+                  await onSaveCategory(editingCategory);
+                  setIsCatModalOpen(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#e5a962] text-[#0c0c0e] font-bold text-xs"
+              >
+                Kaydet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL: KULLANICI EKLE / DÜZENLE                           */}
+      {/* ========================================================= */}
+      {isUserModalOpen && editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+              {users.some((u) => u.id === editingUser.id) ? 'Kullanıcı Düzenle' : 'Yeni Kullanıcı'}
+            </h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Kullanıcı Adı
+                </label>
+                <input
+                  type="text"
+                  value={editingUser.username}
+                  onChange={(e) => setEditingUser({ ...editingUser, username: e.target.value })}
+                  placeholder="Kullanıcı adı"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Giriş PIN Kodu (Şifre)
+                </label>
+                <input
+                  type="text"
+                  value={editingUser.pin}
+                  onChange={(e) => setEditingUser({ ...editingUser, pin: e.target.value })}
+                  placeholder="Boş bırakırsanız değişmez"
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">
+                  Yetki Rolü
+                </label>
+                <select
+                  value={editingUser.role}
+                  onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+                >
+                  <option value="user">Restoran Personeli</option>
+                  <option value="superadmin">Ana Admin</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsUserModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-[#1f1d2a] text-[#8c847d] text-xs font-semibold"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editingUser.username.trim()) {
+                    alert('Lütfen kullanıcı adını giriniz');
+                    return;
+                  }
+                  await fetch('/api/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(editingUser),
+                  });
+                  fetchUsers();
+                  setIsUserModalOpen(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#e5a962] text-[#0c0c0e] font-bold text-xs"
+              >
+                Kaydet
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* KULLANICI SİLME ONAY MODALI                               */}
+      {/* ========================================================= */}
+      {userToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 space-y-4 shadow-2xl text-center">
+            <h3 className="text-base font-bold text-[#f5e6d3]">Kullanıcıyı Sil</h3>
+            <p className="text-sm text-[#8c847d]">
+              <span className="font-bold text-white">{userToDelete.username}</span> adlı kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+            </p>
+            <div className="flex gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setUserToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#1f1d2a] text-[#8c847d] text-xs font-semibold hover:text-white transition"
+              >
+                İptal
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await fetch(`/api/users/${userToDelete.id}`, { method: 'DELETE' });
+                    fetchUsers();
+                  } catch (e) {
+                    console.error("Silme hatası:", e);
+                  } finally {
+                    setUserToDelete(null);
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-red-500/10 text-red-500 font-bold text-xs hover:bg-red-500/20 transition"
+              >
+                Evet, Sil
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* GLOBAL IMAGE PICKER MODAL (STOCK GALLERY & UPLOAD)        */}
+      {/* ========================================================= */}
+      {imagePickerConfig?.isOpen && (
+        <ImagePickerModal
+          title={imagePickerConfig.title}
+          currentImage={imagePickerConfig.currentUrl}
+          onSelectImage={imagePickerConfig.onSelect}
+          onClose={() => setImagePickerConfig(null)}
+        />
+      )}
+    </div>
+  );
+};

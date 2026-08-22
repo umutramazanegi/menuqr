@@ -1,0 +1,6 @@
+{
+  "name": "QR Menü ve Restoran Yönetim Sistemi",
+  "description": "SİDEM Cafe tarzı lüks karanlık temalı, MSSQL veritabanı entegrasyonlu, çok dilli QR dijital menü ve restoran yönetim paneli.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

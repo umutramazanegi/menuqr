@@ -1,0 +1,104 @@
+export interface Category {
+  id: string;
+  name: string;
+  nameEn?: string;
+  nameKu?: string;
+  subtitle: string;
+  subtitleEn?: string;
+  subtitleKu?: string;
+  image: string;
+  order: number;
+  isActive: boolean;
+}
+
+export interface MenuItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  nameEn?: string;
+  nameKu?: string;
+  description?: string;
+  descriptionEn?: string;
+  descriptionKu?: string;
+  price: number;
+  currency: string;
+  image: string;
+  badge?: 'POPULAR' | 'TRADITIONAL' | 'CHEF' | 'NEW' | '' | null;
+  isAvailable: boolean;
+  order: number;
+  preparationTime?: string;
+  allergens?: string[];
+}
+
+export interface AppUser {
+  id: string;
+  username: string;
+  pin: string;
+  role: 'superadmin' | 'user';
+}
+
+export interface RestaurantSettings {
+  id?: string;
+  name: string;
+  slogan: string;
+  sloganEn?: string;
+  sloganKu?: string;
+  quote: string;
+  quoteEn?: string;
+  quoteKu?: string;
+  logo: string;
+  heroImage: string;
+  storyImage: string;
+  storyTitle: string;
+  storyTitleEn?: string;
+  storyTitleKu?: string;
+  storyYear: string;
+  storyText: string;
+  storyTextEn?: string;
+  storyTextKu?: string;
+  phone: string;
+  phoneRaw: string;
+  email: string;
+  address: string;
+  googleMapsUrl: string;
+  hoursWeekday: string;
+  hoursWeekend: string;
+  hoursNote: string;
+  instagramUrl: string;
+  websiteUrl: string;
+  galleryImage1?: string;
+  galleryImage2?: string;
+  region?: string;
+  adminPin: string;
+  themeColor: string;
+}
+
+export interface TableItem {
+  id: string;
+  number: number;
+  name: string;
+  qrCodeUrl?: string;
+}
+
+export interface WaiterCall {
+  id: string;
+  tableNumber: string;
+  type: 'waiter' | 'bill';
+  timestamp: string;
+  status: 'pending' | 'completed';
+}
+
+export interface DbStatus {
+  connected: boolean;
+  type: 'mssql' | 'local_fallback';
+  server: string;
+  database: string;
+  user: string;
+  error?: string;
+  latencyMs?: number;
+  tablesFound?: string[];
+  totalCategories?: number;
+  totalItems?: number;
+}
+
+export type Language = 'TR' | 'EN' | 'KU';
