@@ -1483,6 +1483,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div>
                   <h4 className="text-sm font-bold text-[#f5e6d3]">{u.username}</h4>
                   <p className="text-xs text-[#8c847d] mt-1">Rol: {u.role === 'superadmin' ? 'Ana Admin' : 'Personel'}</p>
+                  <div className="mt-2 text-xs">
+                    <a href={"/?u=" + u.id} target="_blank" rel="noreferrer" className="text-[#e5a962] hover:underline flex items-center gap-1">
+                      <QrCode className="w-3 h-3" />
+                      QR Menü Sayfasına Git
+                    </a>
+                  </div>
+                  <div className="mt-2 text-xs">
+                    <a href={"/?u=" + u.id} target="_blank" rel="noreferrer" className="text-[#e5a962] hover:underline flex items-center gap-1">
+                      <QrCode className="w-3 h-3" />
+                      QR Menü Sayfasına Git
+                    </a>
+                  </div>
                 </div>
                 <div className="mt-4 flex gap-2">
                   <button

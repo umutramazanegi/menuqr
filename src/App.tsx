@@ -9,11 +9,15 @@ import { StoryView } from './components/StoryView';
 import { ContactView } from './components/ContactView';
 import { AdminView } from './components/AdminView';
 import { WaiterCallModal } from './components/WaiterCallModal';
+import { LandingView } from './components/LandingView';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { Loader2 } from 'lucide-react';
 
 export function App() {
-  const u = new URLSearchParams(window.location.search).get('u') || 'admin-1';
+  const urlU = new URLSearchParams(window.location.search).get('u');
+  const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true';
+  const isLandingPage = !urlU && !isAdminOpenInit;
+  const u = urlU || 'admin-1';
   // State
   const [settings, setSettings] = useState<RestaurantSettings>(initialSettings);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
@@ -29,7 +33,7 @@ export function App() {
   const [tableNumber, setTableNumber] = useState<string | null>(null);
 
   // Modals
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(isAdminOpenInit);
   const [isWaiterCallOpen, setIsWaiterCallOpen] = useState(false);
   const [selectedDetailItem, setSelectedDetailItem] = useState<MenuItem | null>(null);
 
@@ -231,7 +235,11 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0c0c0e] text-[#f3f3f6] flex flex-col selection:bg-[#e5a962]/30 selection:text-[#f5c278]">
+    <>
+      {isLandingPage ? (
+        <LandingView />
+      ) : (
+        <div className="min-h-screen bg-[#0c0c0e] text-[#f3f3f6] flex flex-col selection:bg-[#e5a962]/30 selection:text-[#f5c278]">
       {/* Top Navbar */}
       <Navbar
         settings={settings}
@@ -337,7 +345,9 @@ export function App() {
           onClose={() => setIsAdminOpen(false)}
         />
       )}
-    </div>
+      </div>
+      )}
+    </>
   );
 }
 
