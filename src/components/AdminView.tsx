@@ -75,7 +75,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onClose,
 }) => {
   // Authentication State
-  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string } | null>(null);
+  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('admin_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
   const isAuthenticated = currentUser !== null;
   const isSuperAdmin = currentUser?.role === 'superadmin';
 
@@ -210,8 +217,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: usernameInput, pin: pinInput })
       });
+
       if (res.ok) {
         const data = await res.json();
+        
+        sessionStorage.setItem('admin_user', JSON.stringify(data.user));
+        
+        const urlU = new URLSearchParams(window.location.search).get('u');
+        if (data.user.role !== 'superadmin' && urlU !== data.user.id) {
+          window.location.href = '/?u=' + data.user.id + '&admin=true';
+          return;
+        }
+
         setCurrentUser(data.user);
         setPinError(false);
         // Default tab based on role
@@ -220,6 +237,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         } else {
            setActiveTab('items');
         }
+
       } else {
         setPinError(true);
         setMathNum1(Math.floor(Math.random() * 9) + 1);
@@ -395,12 +413,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
             </div>
           )}
 
-          <button
-            onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl bg-[#1f1d29] hover:bg-[#2c293a] text-xs font-semibold text-[#c8c0b6] transition"
-          >
-            Menüye Dön
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                sessionStorage.removeItem('admin_user');
+                setCurrentUser(null);
+                
+                // If they are a tenant, they should probably be kicked out to landing, but let's just close modal for now
+                // Actually, if we logout we should just reset to the current menu or landing page.
+                // Resetting currentUser is enough, it will show the login screen again.
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold text-red-400 transition"
+            >
+              Çıkış Yap
+            </button>
+            <button
+              onClick={onClose}
+              className="px-3.5 py-1.5 rounded-xl bg-[#1f1d29] hover:bg-[#2c293a] text-xs font-semibold text-[#c8c0b6] transition"
+            >
+              Menüye Dön
+            </button>
+          </div>
         </div>
       </header>
 
@@ -409,7 +442,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {[
           { id: 'items', label: 'Ürünler & Fiyatlar', icon: Utensils, count: items.length },
           { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
-          ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
+          { id: 'branding', label: 'Restoran & Marka', icon: Settings },
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
           ...(isSuperAdmin ? [{ id: 'mssql', label: 'MSSQL Veritabanı & Dokploy', icon: Database }] : []),
           ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
