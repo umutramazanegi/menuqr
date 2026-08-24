@@ -16,7 +16,7 @@ import { Loader2 } from 'lucide-react';
 export function App() {
   const urlU = new URLSearchParams(window.location.search).get('u');
   const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true';
-  const isLandingPage = !urlU && !isAdminOpenInit;
+  const isLandingPage = !urlU;
   const u = urlU || 'admin-1';
   // State
   const [settings, setSettings] = useState<RestaurantSettings>(initialSettings);
@@ -237,7 +237,7 @@ export function App() {
   return (
     <>
       {isLandingPage ? (
-        <LandingView />
+        <LandingView onOpenAdmin={() => setIsAdminOpen(true)} />
       ) : (
         <div className="min-h-screen bg-[#0c0c0e] text-[#f3f3f6] flex flex-col selection:bg-[#e5a962]/30 selection:text-[#f5c278]">
       {/* Top Navbar */}
@@ -326,6 +326,9 @@ export function App() {
         />
       )}
 
+      </div>
+      )}
+      
       {isAdminOpen && (
         <AdminView
           settings={settings}
@@ -342,10 +345,15 @@ export function App() {
           onAddTable={handleAddTable}
           onDeleteTable={handleDeleteTable}
           onCompleteWaiterCall={handleCompleteWaiterCall}
-          onClose={() => setIsAdminOpen(false)}
+          onClose={() => {
+            setIsAdminOpen(false);
+            if (!urlU) {
+              window.history.replaceState({}, '', '/');
+            } else {
+              window.history.replaceState({}, '', '/?u=' + urlU);
+            }
+          }}
         />
-      )}
-      </div>
       )}
     </>
   );

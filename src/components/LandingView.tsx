@@ -1,126 +1,256 @@
 import React from 'react';
-import { ChefHat, QrCode, Smartphone, BarChart3, Database, ShieldCheck } from 'lucide-react';
-import { motion } from 'motion/react';
+import { ChefHat, QrCode, Smartphone, BarChart3, Database, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { motion, useScroll, useTransform } from 'motion/react';
 
-export const LandingView: React.FC = () => {
+export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin }) => {
+  const { scrollY } = useScroll();
+  const y1 = useTransform(scrollY, [0, 1000], [0, 200]);
+  const y2 = useTransform(scrollY, [0, 1000], [0, -200]);
+  
   return (
-    <div className="min-h-screen bg-[#0c0c0e] text-white selection:bg-[#e5a962] selection:text-black">
-      {/* Navbar */}
-      <nav className="flex items-center justify-between p-6 max-w-7xl mx-auto">
-        <div className="flex items-center gap-2">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center shadow-lg shadow-[#e5a962]/20">
-            <ChefHat className="w-6 h-6 text-[#0c0c0e]" />
+    <div className="min-h-screen bg-[#050507] text-white selection:bg-[#e5a962]/30 selection:text-[#f5e6d3] overflow-hidden font-inter relative">
+      
+      {/* 3D Ambient Background */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-[#e5a962]/20 rounded-full blur-[120px] mix-blend-screen" />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] bg-[#b37a3c]/10 rounded-full blur-[150px] mix-blend-screen" />
+        <div className="absolute top-[40%] left-[60%] w-[30%] h-[30%] bg-[#8c847d]/10 rounded-full blur-[100px]" />
+      </div>
+
+      <div className="relative z-10">
+        {/* Navbar - Glassmorphism */}
+        <nav className="fixed top-0 left-0 right-0 z-50 border-b border-white/5 bg-[#050507]/60 backdrop-blur-xl">
+          <div className="flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center shadow-[0_0_20px_rgba(229,169,98,0.3)]">
+                <ChefHat className="w-6 h-6 text-[#050507]" />
+              </div>
+              <span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">
+                RestoQR
+              </span>
+            </div>
+            <div className="flex items-center gap-4">
+              <button onClick={onOpenAdmin} className="group relative px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition-all border border-white/10 overflow-hidden">
+                <span className="relative z-10 flex items-center gap-2">
+                  Yönetici Girişi
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </span>
+                <div className="absolute inset-0 bg-gradient-to-r from-[#e5a962]/20 to-transparent translate-x-[-100%] group-hover:translate-x-0 transition-transform duration-500" />
+              </button>
+            </div>
           </div>
-          <span className="font-cinzel text-xl font-bold tracking-wider text-[#f5e6d3]">RestoQR</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <a href="/?admin=true" className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition border border-white/10">
-            Yönetici Girişi
-          </a>
-        </div>
-      </nav>
+        </nav>
 
-      {/* Hero Section */}
-      <main className="max-w-7xl mx-auto px-6 pt-20 pb-32">
-        <div className="text-center max-w-3xl mx-auto space-y-6">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#e5a962]/10 text-[#e5a962] border border-[#e5a962]/20 text-xs font-semibold uppercase tracking-wider"
-          >
-            <SparklesIcon className="w-4 h-4" />
-            Yeni Nesil Restoran Yönetimi
-          </motion.div>
-          <motion.h1 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-5xl md:text-7xl font-cinzel font-bold text-[#f5e6d3] leading-tight"
-          >
-            Restoranınızı <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e5a962] to-[#b37a3c]">Dijitalleştirin</span>
-          </motion.h1>
-          <motion.p 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="text-[#8c847d] text-lg md:text-xl max-w-2xl mx-auto"
-          >
-            Saniyeler içinde kendi QR menünüzü oluşturun, siparişlerinizi ve masalarınızı tek bir ekrandan yönetin. Müşterilerinize modern bir deneyim sunun.
-          </motion.p>
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-4"
-          >
-            <a href="/?admin=true" className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-[#e5a962] to-[#b37a3c] text-[#0c0c0e] font-bold text-lg hover:opacity-90 transition shadow-xl shadow-[#e5a962]/20 text-center">
-              Hemen Başlayın
-            </a>
-            <a href="#features" className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#14131b] text-white font-bold text-lg hover:bg-[#1f1d2a] transition border border-[#2b2938] text-center">
-              Özellikleri Keşfedin
-            </a>
-          </motion.div>
-        </div>
+        {/* Hero Section */}
+        <main className="max-w-7xl mx-auto px-6 pt-32 lg:pt-40 pb-20 lg:pb-32">
+          <div className="grid lg:grid-cols-2 gap-12 lg:gap-8 items-center">
+            
+            {/* Left Copy */}
+            <div className="space-y-8 relative z-20">
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.6, ease: "easeOut" }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/20 backdrop-blur-md"
+              >
+                <Star className="w-4 h-4 text-[#e5a962]" fill="currentColor" />
+                <span className="text-[#e5a962] text-sm font-bold tracking-wide uppercase">Yeni Nesil Deneyim</span>
+              </motion.div>
+              
+              <motion.h1 
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.8, delay: 0.1, ease: "easeOut" }}
+                className="text-5xl md:text-7xl font-cinzel font-bold text-white leading-[1.1]"
+              >
+                Restoranınızı <br />
+                <span className="relative inline-block mt-2">
+                  <span className="absolute -inset-2 bg-gradient-to-r from-[#e5a962]/20 to-[#b37a3c]/20 blur-xl rounded-full" />
+                  <span className="relative text-transparent bg-clip-text bg-gradient-to-r from-[#e5a962] via-[#f7d6a5] to-[#b37a3c] drop-shadow-sm">
+                    Geleceğe Taşıyın
+                  </span>
+                </span>
+              </motion.h1>
+              
+              <motion.p 
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
+                className="text-[#a19a93] text-lg md:text-xl max-w-xl leading-relaxed"
+              >
+                Gelişmiş dijital menü altyapısı, gerçek zamanlı sipariş yönetimi ve kesintisiz müşteri deneyimi ile restoranınızın hizmet kalitesini ve prestijini en üst seviyeye taşıyın.
+              </motion.p>
+              
+              <motion.div 
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.8, delay: 0.3, ease: "easeOut" }}
+                className="flex flex-col sm:flex-row items-center gap-5 pt-4"
+              >
+                <button onClick={onOpenAdmin} className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-[#e5a962] to-[#b37a3c] text-[#050507] font-bold text-lg hover:shadow-[0_0_30px_rgba(229,169,98,0.4)] transition-all flex items-center justify-center gap-2 hover:scale-105 duration-300">
+                  <LayoutDashboard className="w-5 h-5" />
+                  Panele Git
+                </button>
+                <a href="#features" className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/5 backdrop-blur-md text-white font-bold text-lg hover:bg-white/10 transition-all border border-white/10 flex items-center justify-center gap-2">
+                  Özellikler
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                </a>
+              </motion.div>
+            </div>
 
-        {/* Features Grid */}
-        <div id="features" className="mt-40 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <FeatureCard 
-            icon={QrCode}
-            title="Sınırsız QR Menü"
-            desc="Saniyeler içinde oluşturduğunuz dijital menünüzü masalarınıza özel QR kodlarla müşterilerinize sunun."
-          />
-          <FeatureCard 
-            icon={Smartphone}
-            title="Mobil Uyumlu"
-            desc="Müşterileriniz hiçbir uygulama indirmeden kendi telefonlarından menünüze erişip sipariş verebilir."
-          />
-          <FeatureCard 
-            icon={BarChart3}
-            title="Gerçek Zamanlı Yönetim"
-            desc="Fiyatları, stokları ve kategorileri anında güncelleyin. Garson çağrılarını canlı takip edin."
-          />
-          <FeatureCard 
-            icon={Database}
-            title="Bulut Tabanlı"
-            desc="Güçlü MSSQL altyapısı ile verileriniz güvenli bulut ortamında barındırılır. Veri kaybı yaşamazsınız."
-          />
-          <FeatureCard 
-            icon={ShieldCheck}
-            title="Çoklu Kullanıcı"
-            desc="Birden fazla restoran veya şube için bağımsız profiller ve yetkilendirmeler oluşturabilirsiniz."
-          />
-          <div className="p-8 rounded-3xl bg-gradient-to-br from-[#14131b] to-[#0c0c0e] border border-[#2b2938] flex flex-col justify-center items-center text-center space-y-4">
-             <h3 className="text-xl font-bold text-[#f5e6d3]">Daha Fazlası İçin</h3>
-             <p className="text-sm text-[#8c847d]">Yönetim panelimizi inceleyin</p>
-             <a href="/?admin=true" className="text-[#e5a962] font-semibold hover:underline">Sisteme Giriş Yap &rarr;</a>
+            {/* Right 3D Visual Concept */}
+            <motion.div 
+              style={{ y: y1 }}
+              className="relative z-10 lg:h-[600px] flex items-center justify-center perspective-[1000px]"
+            >
+              {/* Main 3D Card / Device */}
+              <motion.div 
+                initial={{ opacity: 0, rotateY: 30, rotateX: 10, scale: 0.8 }}
+                animate={{ opacity: 1, rotateY: -5, rotateX: 5, scale: 1 }}
+                transition={{ duration: 1.5, ease: "easeOut" }}
+                className="relative w-full max-w-sm aspect-[9/19] rounded-[2.5rem] bg-gradient-to-br from-[#1a1820] to-[#0c0c0e] border border-white/10 shadow-2xl p-2 preserve-3d"
+                style={{ transformStyle: 'preserve-3d', boxShadow: '0 30px 60px -15px rgba(0,0,0,0.8), 0 0 40px -10px rgba(229,169,98,0.2)' }}
+              >
+                <div className="absolute inset-0 rounded-[2.3rem] border border-white/5 pointer-events-none" />
+                
+                {/* Screen Content */}
+                <div className="w-full h-full bg-[#050507] rounded-[2rem] overflow-hidden flex flex-col relative">
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-6 bg-[#1a1820] rounded-b-3xl z-20" />
+                  
+                  {/* Mock Menu Header */}
+                  <div className="h-48 bg-gradient-to-b from-[#e5a962]/20 to-transparent relative p-6 flex flex-col justify-end">
+                    <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?q=80&w=800&auto=format&fit=crop')] bg-cover bg-center opacity-30 mix-blend-overlay" />
+                    <h3 className="font-cinzel text-2xl font-bold relative z-10 text-white">SİDEM Cafe</h3>
+                    <p className="text-sm text-[#e5a962] font-semibold relative z-10">Özel Lezzetler</p>
+                  </div>
+                  
+                  {/* Mock Menu Items */}
+                  <div className="flex-1 p-4 space-y-4">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="flex gap-3 bg-white/5 p-3 rounded-2xl border border-white/5">
+                        <div className="w-16 h-16 rounded-xl bg-white/10 flex-shrink-0" />
+                        <div className="flex-1 space-y-2 py-1">
+                          <div className="h-3 w-3/4 bg-white/20 rounded-full" />
+                          <div className="h-2 w-1/2 bg-white/10 rounded-full" />
+                          <div className="h-3 w-1/4 bg-[#e5a962] rounded-full mt-2" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Floating Elements (3D Popouts) */}
+                <motion.div 
+                  animate={{ y: [0, -15, 0], rotateZ: [0, 5, 0] }}
+                  transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
+                  className="absolute -right-12 top-20 bg-[#1a1820] p-4 rounded-2xl border border-[#e5a962]/30 shadow-2xl backdrop-blur-xl flex items-center gap-4"
+                  style={{ transform: 'translateZ(50px)' }}
+                >
+                  <div className="w-10 h-10 rounded-full bg-[#e5a962]/20 flex items-center justify-center">
+                    <QrCode className="w-5 h-5 text-[#e5a962]" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-white/60 font-semibold">Masa 12</p>
+                    <p className="text-sm text-white font-bold">QR Okutuldu</p>
+                  </div>
+                </motion.div>
+
+                <motion.div 
+                  animate={{ y: [0, 15, 0], rotateZ: [0, -5, 0] }}
+                  transition={{ repeat: Infinity, duration: 5, ease: "easeInOut", delay: 1 }}
+                  className="absolute -left-16 bottom-32 bg-gradient-to-r from-[#e5a962] to-[#b37a3c] p-4 rounded-2xl shadow-[0_10px_30px_rgba(229,169,98,0.4)] flex items-center gap-3"
+                  style={{ transform: 'translateZ(80px)' }}
+                >
+                  <div className="w-8 h-8 rounded-full bg-black/20 flex items-center justify-center">
+                    <Zap className="w-4 h-4 text-white" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-black font-bold leading-tight">Yeni Sipariş</p>
+                    <p className="text-xs text-black/70 font-semibold">₺450.00</p>
+                  </div>
+                </motion.div>
+                
+              </motion.div>
+            </motion.div>
           </div>
-        </div>
-      </main>
+        </main>
 
-      <footer className="border-t border-[#2b2938] py-8 text-center text-sm text-[#8c847d]">
-        <p>&copy; 2026 RestoQR Yönetim Sistemleri. Tüm Hakları Saklıdır.</p>
-      </footer>
+        {/* Bento Grid Features */}
+        <section id="features" className="relative z-20 max-w-7xl mx-auto px-6 py-32">
+          <div className="text-center mb-20 space-y-4">
+            <h2 className="text-4xl md:text-5xl font-cinzel font-bold text-white">
+              Her Şey <span className="text-[#e5a962]">Tek Ekranda</span>
+            </h2>
+            <p className="text-[#a19a93] text-lg max-w-2xl mx-auto">
+              Modern restoran yönetiminin tüm araçları yüksek performans ve estetikle birleşti.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="md:col-span-2 group">
+              <FeatureCard 
+                icon={Smartphone}
+                title="Sıfır Uygulama İndirme"
+                desc="Müşterileriniz sadece masadaki QR kodu okutarak anında yüksek çözünürlüklü ve akıcı dijital menünüze erişir. Yüksek hız, maksimum müşteri memnuniyeti."
+                large
+              />
+            </div>
+            <FeatureCard 
+              icon={BarChart3}
+              title="Anlık Senkronizasyon"
+              desc="Fiyat veya ürün değiştiğinde masalardaki menüler saniyesinde güncellenir."
+            />
+            <FeatureCard 
+              icon={Database}
+              title="Bulut Güvencesi"
+              desc="MSSQL destekli güvenli altyapı ile verileriniz asla kaybolmaz."
+            />
+            <FeatureCard 
+              icon={ShieldCheck}
+              title="Çoklu Yetki Sistemi"
+              desc="Şefler, garsonlar ve yöneticiler için farklı paneller."
+            />
+            <div className="relative group overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1a1820] to-[#0c0c0e] border border-[#e5a962]/20 p-8 flex flex-col justify-center items-center text-center min-h-[250px] shadow-2xl hover:border-[#e5a962]/60 transition-colors">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(229,169,98,0.15)_0%,transparent_70%)] opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
+              <div className="relative z-10 space-y-6">
+                <h3 className="text-2xl font-bold text-white font-cinzel">Dijitalleşmeye Hazır Mısınız?</h3>
+                <button onClick={onOpenAdmin} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#e5a962] text-black font-bold hover:scale-105 transition-transform shadow-[0_0_20px_rgba(229,169,98,0.3)]">
+                  Yönetim Paneline Girin
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Footer */}
+        <footer className="border-t border-white/10 py-12 relative z-20">
+          <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-2">
+              <ChefHat className="w-5 h-5 text-[#e5a962]" />
+              <span className="font-cinzel font-bold text-white tracking-widest">RestoQR</span>
+            </div>
+            <p className="text-sm text-[#8c847d]">
+              &copy; 2026 RestoQR Yönetim Sistemleri. Polimersoft tüm hakları saklıdır.
+            </p>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 };
 
-const FeatureCard = ({ icon: Icon, title, desc }: { icon: any, title: string, desc: string }) => (
-  <div className="p-8 rounded-3xl bg-[#14131b] border border-[#2b2938] hover:border-[#e5a962]/50 transition-colors group">
-    <div className="w-12 h-12 rounded-xl bg-[#1f1d2a] flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-      <Icon className="w-6 h-6 text-[#e5a962]" />
+const FeatureCard = ({ icon: Icon, title, desc, large = false }: { icon: any, title: string, desc: string, large?: boolean }) => (
+  <div className={`relative overflow-hidden rounded-[2rem] bg-[#100f14] border border-white/5 p-8 transition-all duration-500 hover:border-[#e5a962]/30 hover:bg-[#15131a] hover:shadow-[0_0_40px_rgba(229,169,98,0.1)] ${large ? 'h-full flex flex-col justify-center' : ''}`}>
+    {/* Subtle Glow */}
+    <div className="absolute -top-20 -right-20 w-40 h-40 bg-[#e5a962]/10 blur-[50px] rounded-full pointer-events-none" />
+    
+    <div className="relative z-10">
+      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#1a1820] to-[#252331] border border-white/10 flex items-center justify-center mb-8 shadow-inner">
+        <Icon className="w-7 h-7 text-[#e5a962]" />
+      </div>
+      <h3 className={`font-bold text-white mb-4 ${large ? 'text-3xl' : 'text-xl'}`}>{title}</h3>
+      <p className={`text-[#a19a93] leading-relaxed ${large ? 'text-lg max-w-xl' : 'text-sm'}`}>{desc}</p>
     </div>
-    <h3 className="text-xl font-bold text-[#f5e6d3] mb-3">{title}</h3>
-    <p className="text-sm text-[#8c847d] leading-relaxed">{desc}</p>
   </div>
-);
-
-const SparklesIcon = (props: any) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
-    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-    <path d="M5 3v4" />
-    <path d="M19 17v4" />
-    <path d="M3 5h4" />
-    <path d="M17 19h4" />
-  </svg>
 );
