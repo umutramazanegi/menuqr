@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Menü • Süper Admin</title>
+<style>
+  :root{--bg:#0b0b0f;--panel:#14131b;--panel2:#1b1924;--border:#2b2938;--text:#f3f3f6;--muted:#8c847d;--gold:#e5a962;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--blue:#3b82f6}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#23180f 0%,var(--bg) 55%);color:var(--text);min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--border);background:rgba(11,11,15,.75);position:sticky;top:0;z-index:20;backdrop-filter:blur(8px)}
+  header h1{font-size:16px;margin:0;letter-spacing:.3px}
+  header .sub{color:var(--muted);font-size:12px}
+  .btn{border:1px solid var(--border);background:var(--panel);color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer;font:inherit;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+  .btn:hover{border-color:#4a4560}
+  .btn.primary{background:var(--gold);border-color:var(--gold);color:#1a1206;font-weight:700}
+  .btn.primary:hover{background:#d4944d}
+  .btn.small{padding:5px 9px;border-radius:8px;font-size:12px}
+  .btn.danger{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.4);color:#fca5a5}
+  .btn.ghost{background:transparent}
+  .wrap{max-width:1400px;margin:0 auto;padding:18px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  @media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+  .stat .k{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+  .stat .v{font-size:22px;font-weight:800;margin-top:4px}
+  .card{background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0;padding:14px 16px;border-bottom:1px solid var(--border)}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 12px;font-size:13px;border-bottom:1px solid rgba(43,41,56,.7);vertical-align:middle}
+  th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  tr:hover td{background:rgba(229,169,98,.05)}
+  .badge{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);font-weight:700;white-space:nowrap}
+  .badge.ok{color:#86efac;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.1)}
+  .badge.warn{color:#fcd34d;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.1)}
+  .badge.exp{color:#fca5a5;border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.1)}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(229,169,98,.14);border:1px solid rgba(229,169,98,.35);color:var(--gold)}
+  .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
+  .toolbar .title{font-size:14px;font-weight:800}
+  .empty{padding:28px;text-align:center;color:var(--muted);font-size:13px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal.open{display:flex}
+  .modal .box{background:var(--panel);border:1px solid var(--border);border-radius:18px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
+  .modal .box h3{margin:0;padding:16px 18px;border-bottom:1px solid var(--border);font-size:15px;display:flex;justify-content:space-between;align-items:center}
+  .formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px 18px}
+  @media(max-width:600px){.formgrid{grid-template-columns:1fr}}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field.full{grid-column:1/-1}
+  .field label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+  input,select{background:#0e0d13;border:1px solid var(--border);color:var(--text);padding:9px 11px;border-radius:9px;font:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--gold)}
+  .modal .actions{display:flex;gap:10px;justify-content:flex-end;padding:0 18px 18px}
+  .toast{position:fixed;right:16px;bottom:16px;background:var(--panel);border:1px solid var(--border);padding:12px 16px;border-radius:12px;font-size:13px;box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:80;max-width:360px}
+  .toast.err{border-color:rgba(239,68,68,.5);color:#fca5a5}
+  .toast.ok{border-color:rgba(34,197,94,.5);color:#86efac}
+  .login-wrap{max-width:420px;margin:8vh auto;padding:0 16px}
+  .login-box{background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:24px}
+  .hidden{display:none!important}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel);cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)}
+  .tab.active{background:rgba(229,169,98,.15);border-color:rgba(229,169,98,.5);color:var(--gold)}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- Giriş -->
+<div id="loginView" class="login-wrap">
+  <div class="login-box">
+    <h1 style="margin:0 0 4px;font-size:18px">QR Menü • Süper Admin</h1>
+    <p class="muted" style="margin:0 0 18px;font-size:12px">Platform yönetimi için süper admin girişi</p>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label>Kullanıcı adı</label><input id="loginUser" autocomplete="username" required /></div>
+      <div class="field"><label>Şifre (PIN)</label><input id="loginPin" type="password" autocomplete="current-password" required /></div>
+      <button class="btn primary" type="submit" style="justify-content:center;padding:11px">Giriş</button>
+      <div id="loginErr" class="muted" style="color:#fca5a5;font-size:12px;display:none"></div>
+    </form>
+  </div>
+</div>
+
+<!-- Panel -->
+<div id="panelView" class="hidden">
+  <header>
+    <div>
+      <h1>QR Menü • Süper Admin</h1>
+      <div class="sub">Kurumlar, lisanslar ve kullanıcılar</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="who" class="muted" style="font-size:12px"></span>
+      <a class="btn" href="/" target="_blank">Siteyi Aç</a>
+      <button class="btn" id="logoutBtn">Çıkış</button>
+    </div>
+  </header>
+  <div class="wrap">
+    <div class="cards">
+      <div class="stat"><div class="k">Toplam Kurum</div><div class="v" id="sInst">0</div></div>
+      <div class="stat"><div class="k">Aktif</div><div class="v" id="sActive" style="color:#86efac">0</div></div>
+      <div class="stat"><div class="k">Askıda / Süresi Dolan</div><div class="v" id="sExp" style="color:#fca5a5">0</div></div>
+      <div class="stat"><div class="k">Yakında Bitecek (≤5 gün)</div><div class="v" id="sWarn" style="color:#fcd34d">0</div></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="inst">Kurumlar</div>
+      <div class="tab" data-tab="users">Kullanıcılar</div>
+    </div>
+
+    <!-- Kurumlar -->
+    <div id="tabInst">
+      <div class="card">
+        <div class="toolbar">
+          <div class="title">Kurumlar</div>
+          <button class="btn primary small" id="newInstBtn">+ Yeni Kurum Ekle</button>
+        </div>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr><th>Kurum</th><th>E-posta</th><th>Paket</th><th>Bitiş</th><th>Kalan</th><th>Kategori/Ürün</th><th>Durum</th><th style="text-align:right">İşlem</th></tr></thead>
+            <tbody id="instBody"><tr><td colspan="8" class="empty">Yükleniyor…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kullanıcılar -->
+    <div id="tabUsers" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <div class="title">Kullanıcılar <span id="usersFilterInfo" class="muted" style="font-weight:400;font-size:12px"></span></div>
+          <div style="display:flex;gap:8px">
+            <select id="usersInstFilter"><option value="">Tüm kurumlar</option></select>
+            <button class="btn primary small" id="newUserBtn">+ Yeni Kullanıcı</button>
+          </div>
+        </div>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr><th>Kullanıcı</th><th>E-posta</th><th>Kurum</th><th>Rol</th><th>Durum</th><th style="text-align:right">İşlem</th></tr></thead>
+            <tbody id="usersBody"><tr><td colspan="6" class="empty">Yükleniyor…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Kurum uzat modal -->
+<div class="modal" id="extendModal">
+  <div class="box">
+    <h3>Lisans Yükselt / Uzat <button class="btn small ghost" data-close>✕</button></h3>
+    <form id="extendForm" class="formgrid">
+      <input type="hidden" id="ex_inst" />
+      <div class="field full"><label>Kurum</label><div id="ex_instName" class="muted"></div></div>
+      <div class="field"><label>Paket</label>
+        <select id="ex_pkg">
+          <option value="monthly">Aylık (30 gün)</option>
+          <option value="quarterly">3 Aylık (90 gün)</option>
+          <option value="semi_annual">6 Aylık (180 gün)</option>
+          <option value="annual">Yıllık (365 gün)</option>
+          <option value="trial">Deneme (7 gün)</option>
+          <option value="custom">Özel gün sayısı</option>
+        </select>
+      </div>
+      <div class="field"><label>Özel gün (opsiyonel)</label><input id="ex_days" type="number" min="1" placeholder="Örn. 45" /></div>
+      <div class="field"><label>Maks. Ürün (boş=sınırsız)</label><input id="ex_items" type="number" min="1" placeholder="Sınırsız" /></div>
+      <div class="field"><label>Maks. Kategori (boş=sınırsız)</label><input id="ex_cats" type="number" min="1" placeholder="Sınırsız" /></div>
+      <div class="actions" style="grid-column:1/-1;padding:0">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="submit" class="btn primary">Uzat ve Kaydet</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Yeni kurum modal -->
+<div class="modal" id="instModal">
+  <div class="box">
+    <h3>Yeni Kurum Ekle <button class="btn small ghost" data-close>✕</button></h3>
+    <form id="instForm" class="formgrid">
+      <div class="field"><label>Kurum / Restoran adı *</label><input id="in_name" required /></div>
+      <div class="field"><label>Kurum e-posta *</label><input id="in_email" type="email" required /></div>
+      <div class="field"><label>Telefon</label><input id="in_phone" /></div>
+      <div class="field"><label>Başlangıç paketi</label>
+        <select id="in_pkg">
+          <option value="trial">Deneme (7 gün)</option>
+          <option value="monthly">Aylık (30 gün)</option>
+          <option value="quarterly">3 Aylık (90 gün)</option>
+          <option value="semi_annual">6 Aylık (180 gün)</option>
+          <option value="annual">Yıllık (365 gün)</option>
+        </select>
+      </div>
+      <div class="field"><label>Yönetici adı *</label><input id="in_adminName" required /></div>
+      <div class="field"><label>Yönetici kullanıcı adı *</label><input id="in_username" required /></div>
+      <div class="field full"><label>Yönetici şifresi (PIN) *</label><input id="in_pin" required minlength="4" placeholder="En az 4 karakter" /></div>
+      <div class="actions" style="grid-column:1/-1;padding:0">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="submit" class="btn primary">Kurum Oluştur</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Kullanıcı modal -->
+<div class="modal" id="userModal">
+  <div class="box">
+    <h3 id="userModalTitle">Yeni Kullanıcı <button class="btn small ghost" data-close>✕</button></h3>
+    <form id="userForm" class="formgrid">
+      <input type="hidden" id="u_id" />
+      <div class="field"><label>Kurum *</label><select id="u_inst" required></select></div>
+      <div class="field"><label>Kullanıcı adı *</label><input id="u_username" required /></div>
+      <div class="field"><label>E-posta</label><input id="u_email" type="email" /></div>
+      <div class="field"><label>Rol</label>
+        <select id="u_role"><option value="admin">admin (Kurum yöneticisi)</option><option value="user">user (Personel)</option></select>
+      </div>
+      <div class="field full"><label id="u_pinLabel">Şifre (PIN) *</label><input id="u_pin" placeholder="En az 4 karakter" /></div>
+      <div class="actions" style="grid-column:1/-1;padding:0">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="submit" class="btn primary">Kaydet</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  var TOKEN_KEY='qr_sa_token';
+  var state={institutions:[],packages:{},users:[],tab:'inst'};
+  function token(){try{return localStorage.getItem(TOKEN_KEY)}catch(e){return null}}
+  function setToken(t){try{localStorage.setItem(TOKEN_KEY,t)}catch(e){}}
+  function clearToken(){try{localStorage.removeItem(TOKEN_KEY)}catch(e){}}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function toast(m,t){var e=document.createElement('div');e.className='toast '+(t==='err'?'err':'ok');e.textContent=m;document.body.appendChild(e);setTimeout(function(){e.remove()},4000)}
+  function api(p,o){o=o||{};var h=Object.assign({},o.headers||{});var t=token();if(t)h['Authorization']='Bearer '+t;if(o.body)h['Content-Type']='application/json';return fetch(p,Object.assign({},o,{headers:h})).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok){var e=new Error(d.error||('HTTP '+r.status));e.status=r.status;throw e}return d})})}
+
+  function showLogin(){document.getElementById('loginView').classList.remove('hidden');document.getElementById('panelView').classList.add('hidden')}
+  function showPanel(){document.getElementById('loginView').classList.add('hidden');document.getElementById('panelView').classList.remove('hidden')}
+
+  // Login
+  document.getElementById('loginForm').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=document.getElementById('loginErr');err.style.display='none';
+    api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})})
+      .then(function(d){
+        if(!d.user||(d.user.role!=='superadmin'&&d.user.role!=='super_admin')){throw new Error('Bu hesap süper admin değil')}
+        setToken(d.token);bootPanel();
+      }).catch(function(e){err.textContent=e.message;err.style.display='block'});
+  });
+  document.getElementById('logoutBtn').addEventListener('click',function(){api('/api/logout',{method:'POST'}).catch(function(){});clearToken();showLogin()});
+
+  function bootPanel(){
+    if(!token()){showLogin();return}
+    showPanel();
+    api('/api/license?u=admin-1').then(function(l){document.getElementById('who').textContent='Oturum aktif'}).catch(function(){});
+    loadInstitutions();
+    loadUsers();
+  }
+
+  function levelClass(l){return l==='ok'?'ok':l==='warn'?'warn':'exp'}
+  function levelText(d){if(d==null)return'Lisans yok';if(d<0)return Math.abs(d)+' gün önce doldu';return d+' gün kaldı'}
+  function pkgName(k){return (state.packages[k]&&state.packages[k].name)||k||'-'}
+
+  function loadInstitutions(){
+    api('/api/super-admin/institutions').then(function(d){
+      state.institutions=d.institutions||[];state.packages=d.packages||{};
+      renderInstitutions();renderStats();fillInstSelects();
+    }).catch(function(e){
+      if(e.status===401||e.status===403){clearToken();showLogin();return}
+      document.getElementById('instBody').innerHTML='<tr><td colspan="8" class="empty">Yüklenemedi: '+esc(e.message)+'</td></tr>';
+    });
+  }
+  function renderStats(){
+    var a=state.institutions;
+    document.getElementById('sInst').textContent=a.length;
+    document.getElementById('sActive').textContent=a.filter(function(i){return i.active&&i.level!=='exp'}).length;
+    document.getElementById('sExp').textContent=a.filter(function(i){return !i.active||i.level==='exp'}).length;
+    document.getElementById('sWarn').textContent=a.filter(function(i){return i.active&&i.level==='warn'}).length;
+  }
+  function renderInstitutions(){
+    var body=document.getElementById('instBody');
+    if(!state.institutions.length){body.innerHTML='<tr><td colspan="8" class="empty">Henüz kurum yok.</td></tr>';return}
+    body.innerHTML=state.institutions.map(function(i){
+      var status=i.active?'<span class="badge ok">Aktif</span>':'<span class="badge exp">Askıda</span>';
+      return '<tr>'+
+        '<td><strong>'+esc(i.name)+'</strong><div class="muted" style="font-size:11px">'+esc(i.code)+'</div></td>'+
+        '<td>'+esc(i.email||'-')+'</td>'+
+        '<td><span class="pill">'+esc(i.packageName||'-')+'</span></td>'+
+        '<td>'+esc(i.endDate||'-')+'</td>'+
+        '<td><span class="badge '+levelClass(i.level)+'">'+esc(levelText(i.daysLeft))+'</span></td>'+
+        '<td>'+esc(i.categoryCount)+' / '+esc(i.itemCount)+'</td>'+
+        '<td>'+status+'</td>'+
+        '<td><div class="row-actions">'+
+          '<button class="btn small primary" data-act="extend" data-id="'+i.id+'">Uzat</button>'+
+          '<button class="btn small" data-act="users" data-id="'+i.id+'">Kullanıcılar</button>'+
+          '<button class="btn small '+(i.active?'danger':'')+'" data-act="toggle" data-id="'+i.id+'" data-active="'+(i.active?1:0)+'">'+(i.active?'Askıya Al':'Aktifleştir')+'</button>'+
+        '</div></td></tr>';
+    }).join('');
+    Array.prototype.forEach.call(body.querySelectorAll('button[data-act]'),function(b){b.addEventListener('click',onInstAction)});
+  }
+  function instById(id){return state.institutions.filter(function(i){return i.id===Number(id)})[0]}
+  function onInstAction(ev){
+    var b=ev.currentTarget,act=b.getAttribute('data-act'),id=Number(b.getAttribute('data-id')),inst=instById(id);
+    if(act==='extend'){openExtend(inst);return}
+    if(act==='users'){switchTab('users');var f=document.getElementById('usersInstFilter');f.value=String(id);loadUsers(id);document.getElementById('usersFilterInfo').textContent='— '+inst.name;return}
+    if(act==='toggle'){
+      var active=b.getAttribute('data-active')==='1'?false:true;
+      if(!confirm(inst.name+' için '+(active?'aktifleştirilsin mi?':'hesap askıya alınsın mı?')))return;
+      api('/api/super-admin/toggle',{method:'POST',body:JSON.stringify({institutionId:id,active:active})})
+        .then(function(){toast('Güncellendi','ok');loadInstitutions()})
+        .catch(function(e){toast('Hata: '+e.message,'err')});
+    }
+  }
+
+  // Uzat
+  function openExtend(inst){
+    document.getElementById('ex_inst').value=inst.id;
+    document.getElementById('ex_instName').textContent=inst.name+' • mevcut bitiş: '+(inst.endDate||'-');
+    document.getElementById('ex_pkg').value='monthly';
+    document.getElementById('ex_days').value='';
+    document.getElementById('ex_items').value='';
+    document.getElementById('ex_cats').value='';
+    openModal('extendModal');
+  }
+  document.getElementById('extendForm').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var pkg=document.getElementById('ex_pkg').value;
+    var body={institutionId:Number(document.getElementById('ex_inst').value),package:pkg,
+      days:document.getElementById('ex_days').value?Number(document.getElementById('ex_days').value):undefined,
+      maxItems:document.getElementById('ex_items').value||undefined,
+      maxCategories:document.getElementById('ex_cats').value||undefined};
+    api('/api/super-admin/extend',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){toast('Lisans uzatıldı. Yeni bitiş: '+d.endDate,'ok');closeModal('extendModal');loadInstitutions()})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+
+  // Yeni kurum
+  document.getElementById('newInstBtn').addEventListener('click',function(){openModal('instModal')});
+  document.getElementById('instForm').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var body={name:document.getElementById('in_name').value.trim(),email:document.getElementById('in_email').value.trim(),
+      phone:document.getElementById('in_phone').value.trim(),package:document.getElementById('in_pkg').value,
+      adminName:document.getElementById('in_adminName').value.trim(),adminUsername:document.getElementById('in_username').value.trim(),
+      adminPin:document.getElementById('in_pin').value};
+    api('/api/super-admin/institution',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){toast('Kurum oluşturuldu. Kod: '+d.code,'ok');closeModal('instModal');document.getElementById('instForm').reset();loadInstitutions();loadUsers()})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+
+  // Kullanıcılar
+  function fillInstSelects(){
+    var opts='<option value="">Kurum seçin</option>'+state.institutions.map(function(i){return '<option value="'+i.id+'">'+esc(i.name)+' ('+esc(i.code)+')</option>'}).join('');
+    document.getElementById('u_inst').innerHTML=opts;
+    var f=document.getElementById('usersInstFilter');
+    var cur=f.value;
+    f.innerHTML='<option value="">Tüm kurumlar</option>'+state.institutions.map(function(i){return '<option value="'+i.id+'">'+esc(i.name)+'</option>'}).join('');
+    f.value=cur;
+  }
+  function loadUsers(instId){
+    var q=instId?('?institutionId='+instId):'';
+    api('/api/super-admin/users'+q).then(function(d){state.users=d.users||[];renderUsers()})
+      .catch(function(e){document.getElementById('usersBody').innerHTML='<tr><td colspan="6" class="empty">Yüklenemedi: '+esc(e.message)+'</td></tr>'});
+  }
+  function renderUsers(){
+    var body=document.getElementById('usersBody');
+    if(!state.users.length){body.innerHTML='<tr><td colspan="6" class="empty">Kullanıcı yok.</td></tr>';return}
+    body.innerHTML=state.users.map(function(u){
+      var isSuper=(u.role||'').trim()==='superadmin';
+      var actions=isSuper?'<span class="muted" style="font-size:12px">Korumalı</span>':
+        '<button class="btn small" data-uact="edit" data-id="'+esc(u.id)+'">Düzenle</button>'+
+        '<button class="btn small" data-uact="pin" data-id="'+esc(u.id)+'">Şifre</button>'+
+        '<button class="btn small" data-uact="toggle" data-id="'+esc(u.id)+'" data-active="'+(u.active?1:0)+'">'+(u.active?'Askıya Al':'Aktifleştir')+'</button>'+
+        '<button class="btn small danger" data-uact="del" data-id="'+esc(u.id)+'">Sil</button>';
+      return '<tr><td><strong>'+esc(u.username)+'</strong></td><td>'+esc(u.email||'-')+'</td><td>'+esc(u.institutionName||'-')+'</td>'+
+        '<td><span class="badge '+(u.role==='admin'?'ok':(u.role==='superadmin'?'warn':''))+'">'+esc(u.role)+'</span></td>'+
+        '<td>'+(u.active?'<span class="badge ok">Aktif</span>':'<span class="badge exp">Pasif</span>')+'</td>'+
+        '<td><div class="row-actions">'+actions+'</div></td></tr>';
+    }).join('');
+    Array.prototype.forEach.call(body.querySelectorAll('button[data-uact]'),function(b){b.addEventListener('click',onUserAction)});
+  }
+  function userById(id){return state.users.filter(function(u){return u.id===id})[0]}
+  function onUserAction(ev){
+    var b=ev.currentTarget,act=b.getAttribute('data-uact'),id=b.getAttribute('data-id'),u=userById(id);
+    if(act==='edit'){openUser(u);return}
+    if(act==='pin'){var p=prompt(u.username+' için yeni şifre (en az 4 karakter):');if(p==null)return;
+      api('/api/super-admin/users/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({pin:p})}).then(function(){toast('Şifre güncellendi','ok')}).catch(function(e){toast('Hata: '+e.message,'err')});return}
+    if(act==='toggle'){var active=b.getAttribute('data-active')==='1'?false:true;
+      api('/api/super-admin/users/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({active:active})}).then(function(){toast('Güncellendi','ok');loadUsers(currentFilter())}).catch(function(e){toast('Hata: '+e.message,'err')});return}
+    if(act==='del'){if(!confirm(u.username+' silinsin mi?'))return;
+      api('/api/super-admin/users/'+encodeURIComponent(id),{method:'DELETE'}).then(function(){toast('Silindi','ok');loadUsers(currentFilter())}).catch(function(e){toast('Hata: '+e.message,'err')});}
+  }
+  function currentFilter(){var f=document.getElementById('usersInstFilter').value;return f?Number(f):undefined}
+  document.getElementById('usersInstFilter').addEventListener('change',function(){var f=currentFilter();document.getElementById('usersFilterInfo').textContent='';loadUsers(f)});
+
+  function openUser(u){
+    document.getElementById('userModalTitle').firstChild.textContent=(u?'Kullanıcı Düzenle ':'Yeni Kullanıcı ');
+    document.getElementById('u_id').value=u?u.id:'';
+    document.getElementById('u_inst').value=u?String(u.institutionId||''):(currentFilter()?String(currentFilter()):'');
+    document.getElementById('u_username').value=u?u.username:'';
+    document.getElementById('u_email').value=u?(u.email||''):'';
+    document.getElementById('u_role').value=u?(u.role==='admin'?'admin':'user'):'user';
+    var pin=document.getElementById('u_pin');pin.value='';pin.required=!u;pin.disabled=!!u;
+    document.getElementById('u_pinLabel').textContent=u?'Şifre (değiştirmek için Şifre butonunu kullanın)':'Şifre (PIN) *';
+    openModal('userModal');
+  }
+  document.getElementById('newUserBtn').addEventListener('click',function(){openUser(null)});
+  document.getElementById('userForm').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var id=document.getElementById('u_id').value;
+    var body={institutionId:Number(document.getElementById('u_inst').value),username:document.getElementById('u_username').value.trim(),
+      email:document.getElementById('u_email').value.trim(),role:document.getElementById('u_role').value,
+      pin:document.getElementById('u_pin').value};
+    var req=id?api('/api/super-admin/users/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({username:body.username,email:body.email,role:body.role})})
+             :api('/api/super-admin/users',{method:'POST',body:JSON.stringify(body)});
+    req.then(function(){toast(id?'Kullanıcı güncellendi':'Kullanıcı oluşturuldu','ok');closeModal('userModal');loadUsers(currentFilter())})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+
+  // Tabs
+  function switchTab(t){
+    state.tab=t;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.toggle('active',x.getAttribute('data-tab')===t)});
+    document.getElementById('tabInst').classList.toggle('hidden',t!=='inst');
+    document.getElementById('tabUsers').classList.toggle('hidden',t!=='users');
+    if(t==='users')loadUsers(currentFilter());
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.addEventListener('click',function(){switchTab(x.getAttribute('data-tab'))})});
+
+  // Modal helpers
+  function openModal(id){document.getElementById(id).classList.add('open')}
+  function closeModal(id){document.getElementById(id).classList.remove('open')}
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'),function(b){b.addEventListener('click',function(){b.closest('.modal').classList.remove('open')})});
+  Array.prototype.forEach.call(document.querySelectorAll('.modal'),function(m){m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('open')})});
+
+  // Başlat
+  if(token())bootPanel();else showLogin();
+})();
+</script>
+</body>
+</html>

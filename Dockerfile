@@ -31,6 +31,8 @@ RUN npm prune --omit=dev
 
 # Derlenmiş server + frontend
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/superadmin.html ./superadmin.html
+COPY --from=builder /app/kayit.html ./kayit.html
 
 # Kalıcı SQLite verisi için volume
 RUN mkdir -p /app/data

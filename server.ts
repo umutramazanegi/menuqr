@@ -3,7 +3,7 @@ import path from 'path';
 import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId } from './src/server/db';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -20,11 +20,86 @@ async function startServer() {
     console.warn('[SQLite Initial Connect]', e.message);
   });
 
+  // Süper admin oturum doğrulama
+  function requireSuper(req: express.Request, res: express.Response): any | null {
+    const auth = req.headers['authorization'];
+    if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) {
+      res.status(401).json({ error: 'Oturum gerekli' });
+      return null;
+    }
+    const u = db.getSessionUser(auth.slice(7).trim());
+    if (!u) { res.status(401).json({ error: 'Oturum geçersiz' }); return null; }
+    const role = String(u.role || '').trim();
+    if (role !== 'superadmin' && role !== 'super_admin') {
+      res.status(403).json({ error: 'Yetkisiz' });
+      return null;
+    }
+    return u;
+  }
+
+  // Lisans kapısı: süresi dolmuş / askıya alınmış kurumlarda yazma işlemlerini engeller
+  app.use((req, res, next) => {
+    const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+    if (!mutating) return next();
+    if (
+      req.path.startsWith('/api/super-admin') ||
+      req.path === '/api/register' ||
+      req.path === '/api/admin/login' ||
+      req.path === '/api/logout' ||
+      req.path === '/api/db/reconnect' ||
+      req.path === '/api/db/migrate'
+    ) return next();
+    const u = ((req.query.u as string) || 'admin-1');
+    const st = licenseStatusByUserId(u);
+    if (st.hasInstitution && (st.expired || st.suspended)) {
+      return res.status(403).json({
+        error: st.suspended ? 'Kurum hesabı askıya alınmış' : 'Lisans süreniz doldu',
+        code: 'LICENSE_EXPIRED',
+        license: st,
+      });
+    }
+    next();
+  });
+
   // --- API ROUTES ---
 
   // Health check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Lisans durumu (panel üst bandı + kilit ekranı için)
+  app.get('/api/license', (req, res) => {
+    try {
+      const u = (req.query.u as string) || 'admin-1';
+      const st = licenseStatusByUserId(u);
+      res.json(st);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Yeni kurum kaydı (7 gün ücretsiz deneme)
+  app.post('/api/register', (req, res) => {
+    try {
+      const b = req.body || {};
+      if (String(b.pin || '').length < 4) {
+        return res.status(400).json({ error: 'Şifre (PIN) en az 4 karakter olmalı' });
+      }
+      const result = db.register({
+        institutionName: String(b.institutionName || ''),
+        name: String(b.name || ''),
+        email: String(b.email || ''),
+        username: String(b.username || ''),
+        pin: String(b.pin || ''),
+      });
+      const user = db.authenticate(String(b.username || '').trim(), String(b.pin || ''));
+      const token = db.createSession(result.userId);
+      const license = licenseStatusByUserId(result.userId);
+      res.json({ ok: true, ...result, token, user, license });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
   });
 
   // Full Menu Bundle (Fast customer loader)
@@ -49,10 +124,22 @@ async function startServer() {
       const { username, pin } = req.body;
       const user = await db.authenticate(username, pin);
       if (user) {
-        res.json({ success: true, user });
+        const token = db.createSession(user.id);
+        const license = licenseStatusByUserId(user.id);
+        res.json({ success: true, user, token, license });
       } else {
         res.status(401).json({ success: false, error: 'Invalid credentials' });
       }
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/logout', (req, res) => {
+    try {
+      const auth = req.headers['authorization'];
+      if (typeof auth === 'string' && auth.startsWith('Bearer ')) db.deleteSession(auth.slice(7).trim());
+      res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -312,6 +399,86 @@ async function startServer() {
 
   app.get('/api/db/schema-sql', (req, res) => {
     res.json({ sql: DDL_SCHEMA_SQL, config: getDbConfig() });
+  });
+
+  // ================= Süper Admin API =================
+  app.get('/api/super-admin/institutions', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      res.json({ institutions: db.listInstitutions(), packages: PACKAGES });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/extend', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const b = req.body || {};
+      const result = db.extendLicense(
+        Number(b.institutionId),
+        String(b.package || 'monthly'),
+        b.days != null ? Number(b.days) : undefined,
+        b.maxItems,
+        b.maxCategories
+      );
+      res.json({ ok: true, ...result });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/institution', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const result = db.createInstitution(req.body || {});
+      res.json({ ok: true, ...result });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/toggle', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const b = req.body || {};
+      db.toggleInstitution(Number(b.institutionId), !!b.active);
+      res.json({ ok: true });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.get('/api/super-admin/users', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const iid = Number(req.query.institutionId) || undefined;
+      res.json({ users: db.listTenantUsers(iid) });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/users', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const result = db.createTenantUser(req.body || {});
+      res.json({ ok: true, ...result });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.put('/api/super-admin/users/:id', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      db.updateTenantUser(String(req.params.id), req.body || {});
+      res.json({ ok: true });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.delete('/api/super-admin/users/:id', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      db.deleteTenantUser(String(req.params.id));
+      res.json({ ok: true });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  // Süper admin / kayıt statik sayfaları
+  app.get('/super-admin', (_req, res) => {
+    res.sendFile(path.join(process.cwd(), 'superadmin.html'));
+  });
+  app.get('/kayit', (_req, res) => {
+    res.sendFile(path.join(process.cwd(), 'kayit.html'));
   });
 
   // --- VITE MIDDLEWARE / STATIC ASSETS ---

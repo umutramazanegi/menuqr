@@ -3,6 +3,7 @@ import { initialCategories, initialItems, initialSettings } from '../data/initia
 import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, DbStatus } from '../types';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 
 // =======================================================
 // SQLite tabanlı veri katmanı
@@ -109,6 +110,36 @@ CREATE TABLE IF NOT EXISTS WaiterCalls (
   timestamp TEXT NOT NULL,
   status TEXT DEFAULT 'pending'
 );
+
+CREATE TABLE IF NOT EXISTS Institutions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  code TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  user_id TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS Licenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  institution_id INTEGER NOT NULL,
+  package TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  max_items INTEGER,
+  max_categories INTEGER,
+  note TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS Sessions (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TEXT DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
 `;
 
 const SETTINGS_COLUMNS = [
@@ -163,6 +194,119 @@ function rowToItem(r: any): MenuItem {
     isAvailable: Boolean(r.isAvailable),
     order: Number(r.order) || 0,
   };
+}
+
+// =======================================================
+// Lisans paketleri (menuqr: limitler = ürün / kategori)
+// =======================================================
+export type PackageKey = 'trial' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual';
+export const PACKAGES: Record<PackageKey, { name: string; days: number; maxItems: number | null; maxCategories: number | null }> = {
+  trial: { name: 'Deneme', days: 7, maxItems: 500, maxCategories: 100 },
+  monthly: { name: 'Aylık', days: 30, maxItems: 3000, maxCategories: 500 },
+  quarterly: { name: '3 Aylık', days: 90, maxItems: 10000, maxCategories: 2000 },
+  semi_annual: { name: '6 Aylık', days: 180, maxItems: 25000, maxCategories: 5000 },
+  annual: { name: 'Yıllık', days: 365, maxItems: null, maxCategories: null },
+};
+
+function todayStr(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+function addDaysStr(base: string, days: number): string {
+  const d = new Date(base + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function daysBetweenStr(a: string, b: string): number {
+  const da = new Date(a + 'T00:00:00').getTime();
+  const db2 = new Date(b + 'T00:00:00').getTime();
+  return Math.round((db2 - da) / 86400000);
+}
+
+export function getInstitutionByUserId(userId: string) {
+  return conn.prepare('SELECT * FROM Institutions WHERE user_id = ? LIMIT 1').get(userId) as any | undefined;
+}
+export function getLatestLicense(institutionId: number) {
+  return conn
+    .prepare('SELECT * FROM Licenses WHERE institution_id = ? ORDER BY end_date DESC, id DESC LIMIT 1')
+    .get(institutionId) as any | undefined;
+}
+export function getActiveLicense(institutionId: number, onDate = todayStr()) {
+  return conn
+    .prepare(
+      'SELECT * FROM Licenses WHERE institution_id = ? AND start_date <= ? AND end_date >= ? ORDER BY start_date DESC, id DESC LIMIT 1'
+    )
+    .get(institutionId, onDate, onDate) as any | undefined;
+}
+export function effectiveLicense(institutionId: number) {
+  return getActiveLicense(institutionId) || getLatestLicense(institutionId);
+}
+
+// Bir kiracının lisans durumu. Kurum kaydı olmayan eski kiracılar kilitlenmez.
+export function licenseStatusByUserId(userId: string) {
+  const inst = getInstitutionByUserId(userId);
+  if (!inst) {
+    return {
+      hasInstitution: false, institution: null, license: null, active: null,
+      expired: false, suspended: false, daysLeft: null as number | null,
+      level: 'none' as 'ok' | 'warn' | 'expired' | 'none',
+      maxItems: null as number | null, maxCategories: null as number | null,
+      packageName: null as string | null,
+    };
+  }
+  const lic = getLatestLicense(inst.id);
+  const suspended = !inst.active;
+  if (!lic) {
+    return {
+      hasInstitution: true, institution: inst, license: null, active: null,
+      expired: true, suspended, daysLeft: 0,
+      level: 'expired' as const, maxItems: null, maxCategories: null, packageName: null,
+    };
+  }
+  const daysLeft = daysBetweenStr(todayStr(), lic.end_date);
+  const expired = daysLeft < 0;
+  const level: 'ok' | 'warn' | 'expired' = expired ? 'expired' : daysLeft <= 5 ? 'warn' : 'ok';
+  return {
+    hasInstitution: true,
+    institution: inst,
+    license: lic,
+    active: lic,
+    expired,
+    suspended,
+    daysLeft,
+    level,
+    maxItems: lic.max_items,
+    maxCategories: lic.max_categories,
+    packageName: PACKAGES[lic.package as PackageKey]?.name || lic.package,
+  };
+}
+
+function ensureInstitutionSchema() {
+  const userCols = (conn.prepare('PRAGMA table_info(Users)').all() as any[]).map((c) => c.name);
+  if (!userCols.includes('email')) conn.exec('ALTER TABLE Users ADD COLUMN email TEXT');
+  if (!userCols.includes('institution_id')) conn.exec('ALTER TABLE Users ADD COLUMN institution_id INTEGER');
+  if (!userCols.includes('active')) conn.exec('ALTER TABLE Users ADD COLUMN active INTEGER DEFAULT 1');
+
+  // Varsayılan platform kurumu (mevcut tek-kiracılı veriyi korur)
+  let inst = conn.prepare('SELECT * FROM Institutions WHERE user_id = ?').get('admin-1') as any;
+  if (!inst) {
+    const info = conn
+      .prepare("INSERT INTO Institutions (name, code, email, user_id, active) VALUES (?, ?, ?, ?, 1)")
+      .run('Polimersoft', 'PO-0001', 'admin@polimersoft.com', 'admin-1');
+    const instId = Number(info.lastInsertRowid);
+    const p = PACKAGES.annual;
+    conn
+      .prepare(
+        'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(instId, 'annual', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+    conn.prepare("UPDATE Users SET institution_id = ?, email = COALESCE(email, 'admin@polimersoft.com') WHERE id = 'admin-1'").run(instId);
+    inst = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(instId);
+  }
+
+  // Mevcut platform sahibi süper admin
+  conn.prepare("UPDATE Users SET role = 'superadmin' WHERE id = 'admin-1'").run();
+  // Sahipsiz kullanıcıları varsayılan kuruma bağla
+  conn.prepare("UPDATE Users SET institution_id = ? WHERE institution_id IS NULL").run(inst.id);
 }
 
 function seedDatabase() {
@@ -259,6 +403,7 @@ export async function initDatabase(): Promise<boolean> {
   try {
     conn.exec(DDL_SCHEMA_SQL);
     seedDatabase();
+    ensureInstitutionSchema();
     isReady = true;
     lastDbError = null;
     console.log(`[SQLite] Hazır: ${DB_PATH}`);
@@ -479,14 +624,233 @@ export const db = {
 
   async authenticate(username: string, pin: string) {
     const u = conn
-      .prepare('SELECT * FROM Users WHERE username = ? AND pin = ? LIMIT 1')
+      .prepare('SELECT * FROM Users WHERE username = ? AND pin = ? AND COALESCE(active,1) = 1 LIMIT 1')
       .get(username, pin) as any;
     if (!u) return null;
-    return { id: u.id, username: u.username, role: u.role };
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      institutionId: u.institution_id ?? null,
+    };
+  },
+
+  getLicenseStatus(userId: string) {
+    return licenseStatusByUserId(userId);
+  },
+
+  // ---- Oturum (süper admin API'leri için) ----
+  createSession(userId: string): string {
+    const token = crypto.randomBytes(32).toString('hex');
+    const expires = new Date(Date.now() + 7 * 86400000).toISOString();
+    conn.prepare('INSERT INTO Sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
+    return token;
+  },
+  getSessionUser(token: string) {
+    const s = conn
+      .prepare("SELECT user_id FROM Sessions WHERE token = ? AND expires_at > datetime('now')")
+      .get(token) as any;
+    if (!s) return null;
+    return conn.prepare('SELECT * FROM Users WHERE id = ? AND COALESCE(active,1) = 1').get(s.user_id) as any;
+  },
+  deleteSession(token: string) {
+    conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token);
+  },
+
+  // ---- Yeni kurum kaydı (7 gün trial) ----
+  register(data: { institutionName: string; name: string; email: string; username: string; pin: string }) {
+    const email = String(data.email || '').trim().toLowerCase();
+    const username = String(data.username || '').trim();
+    if (!data.institutionName || !data.name || !email || !username || !data.pin) {
+      throw new Error('Eksik alan');
+    }
+    if (conn.prepare('SELECT 1 FROM Users WHERE LOWER(email) = ?').get(email)) {
+      throw new Error('Bu e-posta zaten kullanımda');
+    }
+    if (conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) {
+      throw new Error('Bu kullanıcı adı zaten kullanımda');
+    }
+    const p = PACKAGES.trial;
+    const code = 'QR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const uid = 'u_' + crypto.randomBytes(6).toString('hex');
+    const instId = (() => {
+      const tx = conn.transaction(() => {
+        const info = conn
+          .prepare('INSERT INTO Institutions (name, code, email, user_id, active) VALUES (?, ?, ?, ?, 1)')
+          .run(String(data.institutionName).trim(), code, email, uid);
+        const id = Number(info.lastInsertRowid);
+        conn
+          .prepare(
+            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
+          )
+          .run(id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+        conn
+          .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
+          .run(uid, username, String(data.pin), 'admin', email, id);
+        return id;
+      });
+      return tx();
+    })();
+    return { userId: uid, institutionId: instId, code };
+  },
+
+  // ---- Süper admin: kurumlar ----
+  listInstitutions() {
+    const rows = conn.prepare('SELECT * FROM Institutions ORDER BY id DESC').all() as any[];
+    return rows.map((i) => {
+      const st = licenseStatusByUserId(i.user_id);
+      const itemCount = (conn.prepare('SELECT COUNT(*) c FROM MenuItems WHERE userId = ?').get(i.user_id) as any).c;
+      const catCount = (conn.prepare('SELECT COUNT(*) c FROM Categories WHERE userId = ?').get(i.user_id) as any).c;
+      return {
+        id: i.id,
+        name: i.name,
+        code: i.code,
+        email: i.email,
+        phone: i.phone,
+        userId: i.user_id,
+        active: !!i.active,
+        createdAt: i.created_at,
+        package: st.license?.package ?? null,
+        packageName: st.packageName,
+        endDate: st.license?.end_date ?? null,
+        daysLeft: st.daysLeft,
+        level: st.level,
+        maxItems: st.maxItems,
+        maxCategories: st.maxCategories,
+        itemCount,
+        categoryCount: catCount,
+      };
+    });
+  },
+
+  extendLicense(institutionId: number, pkgKey: string, days?: number, maxItems?: number | null, maxCategories?: number | null) {
+    const inst = conn.prepare('SELECT id FROM Institutions WHERE id = ?').get(institutionId);
+    if (!inst) throw new Error('Kurum yok');
+    let d: number; let mi: number | null; let mc: number | null; let name: string;
+    if (pkgKey === 'custom') {
+      d = Math.max(1, Number(days) || 30);
+      mi = maxItems != null && String(maxItems) !== '' ? Number(maxItems) : null;
+      mc = maxCategories != null && String(maxCategories) !== '' ? Number(maxCategories) : null;
+      name = 'custom';
+    } else {
+      const p = PACKAGES[pkgKey as PackageKey];
+      if (!p) throw new Error('Geçersiz paket');
+      d = days && days > 0 ? days : p.days;
+      mi = p.maxItems; mc = p.maxCategories; name = pkgKey;
+    }
+    const cur = getLatestLicense(institutionId);
+    const stillCovered = cur && daysBetweenStr(todayStr(), cur.end_date) >= 0;
+    const start = stillCovered ? addDaysStr(cur.end_date, 1) : todayStr();
+    const end = addDaysStr(start, d);
+    conn
+      .prepare(
+        'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(institutionId, name, start, end, mi, mc, null);
+    return { startDate: start, endDate: end };
+  },
+
+  createInstitution(data: { name: string; email: string; phone?: string; adminName: string; adminUsername: string; adminPin: string; package?: string }) {
+    const name = String(data.name || '').trim();
+    const email = String(data.email || '').trim().toLowerCase();
+    const username = String(data.adminUsername || '').trim();
+    if (!name || !email || !username || !data.adminPin) throw new Error('Eksik alan');
+    if (conn.prepare('SELECT 1 FROM Users WHERE LOWER(email) = ?').get(email)) throw new Error('Bu e-posta zaten kullanımda');
+    if (conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) throw new Error('Bu kullanıcı adı zaten kullanımda');
+    const pkgKey = (data.package && PACKAGES[data.package as PackageKey]) ? (data.package as PackageKey) : 'trial';
+    const p = PACKAGES[pkgKey];
+    const code = 'QR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const uid = 'u_' + crypto.randomBytes(6).toString('hex');
+    const instId = conn.transaction(() => {
+      const info = conn
+        .prepare('INSERT INTO Institutions (name, code, email, phone, user_id, active) VALUES (?, ?, ?, ?, ?, 1)')
+        .run(name, code, email, data.phone ? String(data.phone) : null, uid);
+      const id = Number(info.lastInsertRowid);
+      conn
+        .prepare(
+          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
+        )
+        .run(id, pkgKey, todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+      conn
+        .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
+        .run(uid, username, String(data.adminPin), 'admin', email, id);
+      return id;
+    })();
+    return { institutionId: instId, code };
+  },
+
+  toggleInstitution(institutionId: number, active: boolean) {
+    const info = conn.prepare('UPDATE Institutions SET active = ? WHERE id = ?').run(active ? 1 : 0, institutionId);
+    return info.changes > 0;
+  },
+
+  // ---- Süper admin: kullanıcılar ----
+  listTenantUsers(institutionId?: number) {
+    const rows = (institutionId
+      ? conn.prepare('SELECT * FROM Users WHERE institution_id = ? ORDER BY id').all(institutionId)
+      : conn.prepare('SELECT * FROM Users ORDER BY institution_id, id').all()) as any[];
+    const instMap: Record<number, string> = {};
+    for (const i of conn.prepare('SELECT id, name, code FROM Institutions').all() as any[]) {
+      instMap[i.id] = `${i.name} (${i.code})`;
+    }
+    return rows.map((u) => ({
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      institutionId: u.institution_id ?? null,
+      institutionName: instMap[u.institution_id] ?? null,
+      active: !!u.active,
+    }));
+  },
+
+  createTenantUser(data: { institutionId: number; username: string; pin: string; role?: string; email?: string }) {
+    const inst = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(Number(data.institutionId)) as any;
+    if (!inst) throw new Error('Kurum bulunamadı');
+    const username = String(data.username || '').trim();
+    if (!username || !data.pin) throw new Error('Kullanıcı adı ve şifre zorunlu');
+    if (conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) throw new Error('Bu kullanıcı adı zaten kullanımda');
+    const role = ['superadmin', 'admin', 'user'].includes(String(data.role)) ? String(data.role) : 'user';
+    if (role === 'superadmin') throw new Error('Buradan süper admin oluşturulamaz');
+    const uid = 'u_' + crypto.randomBytes(6).toString('hex');
+    conn
+      .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
+      .run(uid, username, String(data.pin), role, data.email ? String(data.email).trim().toLowerCase() : null, inst.id);
+    return { id: uid };
+  },
+
+  updateTenantUser(id: string, data: { username?: string; pin?: string; role?: string; email?: string; active?: boolean }) {
+    const u = conn.prepare('SELECT * FROM Users WHERE id = ?').get(id) as any;
+    if (!u) throw new Error('Kullanıcı bulunamadı');
+    if (u.role === 'superadmin') throw new Error('Süper admin buradan düzenlenemez');
+    const username = data.username !== undefined ? String(data.username).trim() : u.username;
+    if (username !== u.username && conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) {
+      throw new Error('Bu kullanıcı adı zaten kullanımda');
+    }
+    const role = data.role !== undefined ? String(data.role) : u.role;
+    if (role === 'superadmin') throw new Error('Süper admin rolü verilemez');
+    const pin = data.pin !== undefined && String(data.pin) !== '' ? String(data.pin) : u.pin;
+    const email = data.email !== undefined ? String(data.email).trim().toLowerCase() : u.email;
+    const active = data.active !== undefined ? (data.active ? 1 : 0) : (u.active ?? 1);
+    conn.prepare('UPDATE Users SET username = ?, pin = ?, role = ?, email = ?, active = ? WHERE id = ?').run(
+      username, pin, role, email, active, id
+    );
+    if (active === 0) conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(id);
+    return true;
+  },
+
+  deleteTenantUser(id: string) {
+    const u = conn.prepare('SELECT * FROM Users WHERE id = ?').get(id) as any;
+    if (!u) throw new Error('Kullanıcı bulunamadı');
+    if (u.role === 'superadmin') throw new Error('Süper admin silinemez');
+    conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(id);
+    conn.prepare('DELETE FROM Users WHERE id = ?').run(id);
+    return true;
   },
 
   async getUsers() {
-    return conn.prepare('SELECT id, username, role, createdAt FROM Users').all();
+    return conn.prepare('SELECT id, username, role, email, institution_id, createdAt FROM Users').all();
   },
 
   async saveUser(user: any) {

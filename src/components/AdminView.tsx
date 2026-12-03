@@ -34,6 +34,7 @@ import {
   Sparkles,
   MapPin,
   CheckCircle2,
+  Mail,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
@@ -115,6 +116,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<any | null>(null);
 
+  // Lisans durumu (bant + kilit ekranı)
+  const [license, setLicense] = useState<any | null>(null);
+
   // Form States
   const [settingsForm, setSettingsForm] = useState<RestaurantSettings>({ ...settings });
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -180,6 +184,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
       }
     }
   }, [isAuthenticated, isSuperAdmin]);
+
+  // Lisans durumunu yükle
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) return;
+    fetch(`/api/license?u=${encodeURIComponent(currentUser.id)}`)
+      .then((r) => r.json())
+      .then((d) => setLicense(d))
+      .catch(() => {});
+  }, [isAuthenticated, currentUser]);
 
   // Generate Master QR
   useEffect(() => {
@@ -379,8 +392,87 @@ export const AdminView: React.FC<AdminViewProps> = ({
       ? items
       : items.filter((i) => i.categoryId === selectedAdminCategory);
 
+  // Lisans kilit ekranı (süresi dolmuş / askıya alınmış kurumlar)
+  const licenseLocked =
+    currentUser &&
+    currentUser.role !== 'superadmin' &&
+    license &&
+    license.hasInstitution &&
+    (license.expired || license.suspended);
+
+  if (licenseLocked) {
+    const inst = license.institution || {};
+    const email = inst.email || '-';
+    const code = inst.code || '-';
+    const contact = 'info@polimersoft.com';
+    const subject = encodeURIComponent('Lisans Yenileme / Paket Yükseltme Talebi - ' + (inst.name || code));
+    const mailBody = encodeURIComponent(
+      `Kurum: ${inst.name || ''}\nKurum Kodu: ${code}\nKayıtlı E-posta: ${email}\n\nLisans yenileme / paket yükseltme talep ediyorum.`
+    );
+    const mailto = `mailto:${contact}?subject=${subject}&body=${mailBody}`;
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0b0b0f]">
+        <div className="w-full max-w-md rounded-3xl bg-[#14131b] border border-[#2b2938] p-7 text-center space-y-5 shadow-2xl">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-red-500/15 border border-red-500/40 text-red-400 flex items-center justify-center">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold font-cinzel text-[#f5e6d3]">
+              {license.suspended ? 'Kurum Hesabı Askıya Alındı' : 'Lisans Süreniz Doldu'}
+            </h2>
+            <p className="text-xs text-[#8c847d] mt-2 leading-relaxed">
+              Lisans yenileme ve paket yükseltme için kayıtlı mail adresiniz üzerinden bizimle iletişime geçin.
+            </p>
+          </div>
+          <div className="text-left space-y-2 p-4 rounded-2xl bg-[#1b1924] border border-[#2c293a] text-xs">
+            <div className="flex justify-between gap-3">
+              <span className="text-[#8c847d]">Kurum Kodu</span>
+              <span className="font-mono font-bold text-[#e5a962]">{code}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-[#8c847d]">Kayıtlı E-posta</span>
+              <span className="font-semibold text-[#f5e6d3] break-all text-right">{email}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-[#8c847d]">İletişim</span>
+              <span className="font-semibold text-[#f5e6d3]">{contact}</span>
+            </div>
+            {typeof license.daysLeft === 'number' && license.daysLeft < 0 && (
+              <div className="flex justify-between gap-3">
+                <span className="text-[#8c847d]">Bitiş</span>
+                <span className="font-semibold text-red-400">{Math.abs(license.daysLeft)} gün önce</span>
+              </div>
+            )}
+          </div>
+          <a
+            href={mailto}
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-sm transition"
+          >
+            <Mail className="w-4 h-4" />
+            E-posta ile İletişime Geç
+          </a>
+          <button
+            onClick={() => {
+              sessionStorage.removeItem('admin_user');
+              setCurrentUser(null);
+            }}
+            className="text-[11px] text-[#8c847d] hover:text-[#c8c0b6]"
+          >
+            Çıkış Yap
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0c0c0e] text-[#f3f3f6] overflow-hidden">
+      {license && license.hasInstitution && license.level === 'warn' && currentUser?.role !== 'superadmin' && typeof license.daysLeft === 'number' && license.daysLeft >= 0 && (
+        <div className="flex-shrink-0 bg-amber-500/15 border-b border-amber-500/40 text-amber-200 px-4 py-2 text-xs font-semibold flex items-center justify-center gap-2">
+          <AlertTriangle className="w-4 h-4" />
+          Lisans sürenizin dolmasına {license.daysLeft} gün kaldı. Kesintisiz kullanım için bizimle iletişime geçin.
+        </div>
+      )}
       {/* Top Admin Header */}
       <header className="flex-shrink-0 bg-[#121118] border-b border-[#23212c] px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -396,6 +488,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {isSuperAdmin && (
+            <a
+              href="/super-admin"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border bg-[#e5a962]/15 border-[#e5a962]/40 text-[#e5a962] hover:bg-[#e5a962]/25"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Süper Admin</span>
+            </a>
+          )}
           {/* Veritabanı durum rozeti */}
           {isSuperAdmin && (
             <div

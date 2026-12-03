@@ -91,6 +91,9 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
                   <LayoutDashboard className="w-5 h-5" />
                   Panele Git
                 </button>
+                <a href="/kayit" className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-emerald-500/90 hover:bg-emerald-500 text-white font-bold text-lg transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.3)]">
+                  7 Gün Ücretsiz Dene
+                </a>
                 <a href="#features" className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/5 backdrop-blur-md text-white font-bold text-lg hover:bg-white/10 transition-all border border-white/10 flex items-center justify-center gap-2">
                   Özellikler
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />

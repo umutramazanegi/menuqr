@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QR Menü • 7 Gün Ücretsiz Deneme</title>
+<style>
+  :root{--bg:#0b0b0f;--panel:#14131b;--border:#2b2938;--text:#f3f3f6;--muted:#8c847d;--gold:#e5a962}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#23180f 0%,var(--bg) 55%);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+  .box{background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:26px;width:100%;max-width:520px;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+  h1{margin:0 0 6px;font-size:20px}
+  p.sub{margin:0 0 18px;color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field.full{grid-column:1/-1}
+  label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+  input{background:#0e0d13;border:1px solid var(--border);color:var(--text);padding:11px 12px;border-radius:10px;font:inherit}
+  input:focus{outline:none;border-color:var(--gold)}
+  button{margin-top:16px;width:100%;background:var(--gold);border:none;color:#1a1206;font-weight:800;padding:13px;border-radius:12px;font-size:15px;cursor:pointer}
+  button:hover{background:#d4944d}
+  .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none}
+  .ok{color:#86efac;font-size:13px;margin-top:10px;display:none;line-height:1.5}
+  .ok a{color:#fcd34d}
+  a.top{display:inline-block;margin-top:14px;color:var(--muted);font-size:12px;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>QR Menü'ye Katıl</h1>
+  <p class="sub">Yeni kurumlara <strong style="color:#fcd34d">7 gün ücretsiz deneme</strong> otomatik tanımlanır. Hemen başlayın.</p>
+  <form id="f">
+    <div class="grid">
+      <div class="field full"><label>Kurum / Restoran adı *</label><input id="inst" required /></div>
+      <div class="field full"><label>Ad Soyad (yönetici) *</label><input id="name" required /></div>
+      <div class="field full"><label>E-posta *</label><input id="email" type="email" required /></div>
+      <div class="field"><label>Kullanıcı adı *</label><input id="username" required /></div>
+      <div class="field"><label>Şifre (PIN) *</label><input id="pin" type="password" required minlength="4" placeholder="En az 4 karakter" /></div>
+    </div>
+    <button type="submit" id="btn">7 Gün Ücretsiz Başla</button>
+    <div id="err" class="err"></div>
+    <div id="ok" class="ok"></div>
+  </form>
+  <a class="top" href="/">← Ana sayfa</a>
+</div>
+<script>
+(function(){
+  var f=document.getElementById('f');
+  f.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var err=document.getElementById('err'),ok=document.getElementById('ok');err.style.display='none';ok.style.display='none';
+    var btn=document.getElementById('btn');btn.disabled=true;btn.textContent='Oluşturuluyor…';
+    var body={institutionName:document.getElementById('inst').value.trim(),name:document.getElementById('name').value.trim(),
+      email:document.getElementById('email').value.trim(),username:document.getElementById('username').value.trim(),pin:document.getElementById('pin').value};
+    fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Kayıt başarısız');return d})})
+      .then(function(d){
+        ok.style.display='block';
+        ok.innerHTML='Hesabınız oluşturuldu! Kurum kodu: <strong>'+d.code+'</strong><br>7 günlük deneme başladı. '+
+          '<a href="/?u='+encodeURIComponent(d.userId)+'&admin=true">Yönetim paneline giriş yap →</a>';
+        f.reset();
+      })
+      .catch(function(e){err.textContent=e.message;err.style.display='block'})
+      .finally(function(){btn.disabled=false;btn.textContent='7 Gün Ücretsiz Başla'});
+  });
+})();
+</script>
+</body>
+</html>
