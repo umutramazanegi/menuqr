@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, Language } from './types';
-import { initialSettings, initialCategories, initialItems } from './data/initialData';
 import { Navbar } from './components/Navbar';
 import { BottomNav, TabType } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
@@ -18,10 +17,16 @@ export function App() {
   const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true';
   const isLandingPage = !urlU;
   const u = urlU || 'admin-1';
-  // State
-  const [settings, setSettings] = useState<RestaurantSettings>(initialSettings);
-  const [categories, setCategories] = useState<Category[]>(initialCategories);
-  const [items, setItems] = useState<MenuItem[]>(initialItems);
+  // State — yeni kurumlar tamamen boş başlar (varsayılan ürün/kategori yok)
+  const emptySettings: RestaurantSettings = {
+    name: '', slogan: '', quote: '', logo: '', heroImage: '', storyImage: '',
+    storyTitle: '', storyYear: '', storyText: '', phone: '', phoneRaw: '',
+    email: '', address: '', googleMapsUrl: '', hoursWeekday: '', hoursWeekend: '',
+    hoursNote: '', instagramUrl: '', websiteUrl: '', adminPin: '', themeColor: '#e5a962',
+  };
+  const [settings, setSettings] = useState<RestaurantSettings>(emptySettings);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<MenuItem[]>([]);
   const [tables, setTables] = useState<TableItem[]>([]);
   const [waiterCalls, setWaiterCalls] = useState<WaiterCall[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,9 +58,10 @@ export function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.settings) setSettings(data.settings);
-        if (data.categories && data.categories.length > 0) setCategories(data.categories);
-        if (data.items && data.items.length > 0) setItems(data.items);
-        if (data.tables) setTables(data.tables);
+        // Boş liste de geçerli: yeni kurumların menüsü boş başlar
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        if (Array.isArray(data.items)) setItems(data.items);
+        if (Array.isArray(data.tables)) setTables(data.tables);
       }
     } catch (err) {
       console.warn('API load failed, using local initial data:', err);
@@ -86,9 +92,14 @@ export function App() {
     const updated = { ...settings, ...newSettings };
     setSettings(updated);
     try {
+      let token: string | null = null;
+      try { token = sessionStorage.getItem('admin_token'); } catch (_) {}
       await fetch(`/api/settings?u=${u}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(updated),
       });
     } catch (e) {

@@ -186,6 +186,15 @@ async function startServer() {
 
   app.put('/api/settings', async (req, res) => {
     try {
+      // Marka / tema / logo ayarları yalnızca süper admin tarafından düzenlenebilir
+      const auth = req.headers['authorization'];
+      const sessionUser = typeof auth === 'string' && auth.startsWith('Bearer ')
+        ? db.getSessionUser(auth.slice(7).trim())
+        : null;
+      const role = String(sessionUser?.role || '').trim();
+      if (role !== 'superadmin' && role !== 'super_admin') {
+        return res.status(403).json({ error: 'Bu ayarları yalnızca süper admin düzenleyebilir' });
+      }
       const u = (req.query.u as string) || 'admin-1';
       const updated = await db.updateSettings(req.body, u);
       res.json(updated);

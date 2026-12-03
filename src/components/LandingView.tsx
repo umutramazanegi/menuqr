@@ -25,9 +25,7 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center shadow-[0_0_20px_rgba(229,169,98,0.3)]">
                 <ChefHat className="w-6 h-6 text-[#050507]" />
               </div>
-              <span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">
-                RestoQR
-              </span>
+              <div className="leading-tight"><span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">Polimersoft</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[#e5a962] font-semibold">Yeni Nesil QR Menü</span></div>
             </div>
             <div className="flex items-center gap-4">
               <button onClick={onOpenAdmin} className="group relative px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition-all border border-white/10 overflow-hidden">
@@ -231,10 +229,10 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
           <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-2">
               <ChefHat className="w-5 h-5 text-[#e5a962]" />
-              <span className="font-cinzel font-bold text-white tracking-widest">RestoQR</span>
+              <span className="font-cinzel font-bold text-white tracking-widest">Polimersoft</span>
             </div>
             <p className="text-sm text-[#8c847d]">
-              &copy; 2026 RestoQR Yönetim Sistemleri. Polimersoft tüm hakları saklıdır.
+              &copy; 2026 Polimersoft. Tüm hakları saklıdır.
             </p>
           </div>
         </footer>

@@ -235,6 +235,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
         const data = await res.json();
         
         sessionStorage.setItem('admin_user', JSON.stringify(data.user));
+        if (data.token) {
+          try { sessionStorage.setItem('admin_token', data.token); } catch (_) {}
+        }
         
         const urlU = new URLSearchParams(window.location.search).get('u');
         if (data.user.role !== 'superadmin' && urlU !== data.user.id) {
@@ -454,6 +457,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <button
             onClick={() => {
               sessionStorage.removeItem('admin_user');
+              try { sessionStorage.removeItem('admin_token'); } catch (_) {}
               setCurrentUser(null);
             }}
             className="text-[11px] text-[#8c847d] hover:text-[#c8c0b6]"
@@ -520,6 +524,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <button
               onClick={() => {
                 sessionStorage.removeItem('admin_user');
+              try { sessionStorage.removeItem('admin_token'); } catch (_) {}
                 setCurrentUser(null);
                 
                 // If they are a tenant, they should probably be kicked out to landing, but let's just close modal for now
@@ -545,7 +550,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {[
           { id: 'items', label: 'Ürünler & Fiyatlar', icon: Utensils, count: items.length },
           { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
-          { id: 'branding', label: 'Restoran & Marka', icon: Settings },
+          ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
           ...(isSuperAdmin ? [{ id: 'mssql', label: 'Veritabanı (SQLite) & Dokploy', icon: Database }] : []),
           ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
@@ -838,7 +843,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {/* TAB 3: RESTORAN & MARKA ÖZELLEŞTİRME (MULTI-TENANCY)      */}
         {/* ========================================================= */}
-        {activeTab === 'branding' && (
+        {activeTab === 'branding' && isSuperAdmin && (
           <div className="space-y-6">
             {/* 1-Click Regional Preset Themes (Urfa, Mardin, Diyarbakır, Antep, İstanbul) */}
             <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">

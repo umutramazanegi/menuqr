@@ -162,6 +162,35 @@ function rowToSettings(row: any): RestaurantSettings {
   return out as RestaurantSettings;
 }
 
+// Yeni kurum / kayıtlar için boş ayar şablonu (menü/içerik yok)
+function blankSettings(name: string): RestaurantSettings {
+  return {
+    name: name || '',
+    slogan: '', sloganEn: '', sloganKu: '',
+    quote: '', quoteEn: '', quoteKu: '',
+    logo: '', heroImage: '', storyImage: '',
+    storyTitle: '', storyTitleEn: '', storyTitleKu: '',
+    storyYear: '', storyText: '', storyTextEn: '', storyTextKu: '',
+    phone: '', phoneRaw: '', email: '', address: '',
+    googleMapsUrl: '', hoursWeekday: '', hoursWeekend: '', hoursNote: '',
+    instagramUrl: '', websiteUrl: '',
+    galleryImage1: '', galleryImage2: '', region: '',
+    adminPin: '', themeColor: '#e5a962',
+  };
+}
+
+// Bir kullanıcı için boş RestaurantSettings satırı oluştur (varsa dokunma)
+function ensureBlankSettings(userId: string, name: string) {
+  const existing = conn.prepare('SELECT id FROM RestaurantSettings WHERE userId = ? LIMIT 1').get(userId);
+  if (existing) return;
+  const s = blankSettings(name);
+  const cols = ['userId', ...SETTINGS_COLUMNS];
+  const placeholders = cols.map((c) => '@' + c).join(', ');
+  const values: any = { userId };
+  for (const col of SETTINGS_COLUMNS) values[col] = (s as any)[col] ?? '';
+  conn.prepare(`INSERT INTO RestaurantSettings (${cols.join(', ')}) VALUES (${placeholders})`).run(values);
+}
+
 function rowToCategory(r: any): Category {
   return {
     id: r.id,
@@ -307,6 +336,15 @@ function ensureInstitutionSchema() {
   conn.prepare("UPDATE Users SET role = 'superadmin' WHERE id = 'admin-1'").run();
   // Sahipsiz kullanıcıları varsayılan kuruma bağla
   conn.prepare("UPDATE Users SET institution_id = ? WHERE institution_id IS NULL").run(inst.id);
+
+  // Platform sahibinin ayar adı eski demo adıysa kurum adına çek
+  try {
+    conn
+      .prepare(
+        "UPDATE RestaurantSettings SET name = ? WHERE userId = 'admin-1' AND (name IS NULL OR name = '' OR name = 'SİDEM Cafe')"
+      )
+      .run(inst.name);
+  } catch { /* yoksay */ }
 }
 
 function seedDatabase() {
@@ -454,7 +492,10 @@ export const db = {
     const row = conn
       .prepare('SELECT * FROM RestaurantSettings WHERE userId = ? ORDER BY id DESC LIMIT 1')
       .get(userId);
-    return row ? rowToSettings(row) : { ...initialSettings };
+    if (row) return rowToSettings(row);
+    // Kayıt yoksa: SİDEM varsayılanı DEĞİL, kurum adıyla boş ayarlar döndür
+    const inst = getInstitutionByUserId(userId);
+    return blankSettings(inst?.name || '');
   },
 
   async updateSettings(settings: Partial<RestaurantSettings>, userId: string = 'admin-1'): Promise<RestaurantSettings> {
@@ -688,6 +729,7 @@ export const db = {
         conn
           .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
           .run(uid, username, String(data.pin), 'admin', email, id);
+        ensureBlankSettings(uid, String(data.institutionName).trim());
         return id;
       });
       return tx();
@@ -775,6 +817,7 @@ export const db = {
       conn
         .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
         .run(uid, username, String(data.adminPin), 'admin', email, id);
+      ensureBlankSettings(uid, name);
       return id;
     })();
     return { institutionId: instId, code };
