@@ -147,7 +147,11 @@
       <div class="card">
         <div class="toolbar">
           <div class="title">Lisans Uzatma Talepleri</div>
-          <button class="btn small" id="refreshReqBtn">Yenile</button>
+          <div style="display:flex;gap:8px">
+            <button class="btn small" id="refreshReqBtn">Yenile</button>
+            <button class="btn small" id="pdfReqBtn">PDF / Yazdır</button>
+            <button class="btn small danger" id="delResolvedBtn">Tamamlananları Sil</button>
+          </div>
         </div>
         <div style="overflow:auto">
           <table>
@@ -337,6 +341,7 @@
           '<button class="btn small primary" data-act="extend" data-id="'+i.id+'">Uzat</button>'+
           '<button class="btn small" data-act="users" data-id="'+i.id+'">Kullanıcılar</button>'+
           '<button class="btn small '+(i.active?'danger':'')+'" data-act="toggle" data-id="'+i.id+'" data-active="'+(i.active?1:0)+'">'+(i.active?'Askıya Al':'Aktifleştir')+'</button>'+
+          (i.userId==='admin-1'?'':'<button class="btn small danger" data-act="delInst" data-id="'+i.id+'">Sil</button>')+
         '</div></td></tr>';
     }).join('');
     Array.prototype.forEach.call(body.querySelectorAll('button[data-act]'),function(b){b.addEventListener('click',onInstAction)});
@@ -351,6 +356,14 @@
       if(!confirm(inst.name+' için '+(active?'aktifleştirilsin mi?':'hesap askıya alınsın mı?')))return;
       api('/api/super-admin/toggle',{method:'POST',body:JSON.stringify({institutionId:id,active:active})})
         .then(function(){toast('Güncellendi','ok');loadInstitutions()})
+        .catch(function(e){toast('Hata: '+e.message,'err')});
+    }
+    if(act==='delInst'){
+      var typed=prompt(inst.name+' kurumu ve TÜM verileri (kullanıcılar, ürünler, kategoriler, lisans) kalıcı olarak silinecek.\n\nOnaylamak için kurum kodunu yazın: '+inst.code);
+      if(typed==null)return;
+      if(String(typed).trim()!==String(inst.code).trim()){toast('Kurum kodu eşleşmedi, silinmedi','err');return}
+      api('/api/super-admin/institution/'+id,{method:'DELETE'})
+        .then(function(){toast('Kurum silindi','ok');loadInstitutions();loadUsers();loadRequests()})
         .catch(function(e){toast('Hata: '+e.message,'err')});
     }
   }
@@ -485,15 +498,17 @@
       if(!list.length){body.innerHTML='<tr><td colspan="5" class="empty">Henüz lisans talebi yok.</td></tr>';return}
       body.innerHTML=list.map(function(r){
         var status=r.status==='resolved'?'<span class="badge ok">Tamamlandı</span>':'<span class="badge warn">Bekliyor</span>';
-        var actions=r.status==='resolved'?'<span class="muted" style="font-size:12px">—</span>':
+        var actions=(r.status==='resolved'?'<span class="muted" style="font-size:12px">—</span>':
           '<button class="btn small primary" data-req="extend" data-inst="'+r.institution_id+'">Uzat</button>'+
-          '<button class="btn small" data-req="resolve" data-id="'+r.id+'">Tamamlandı</button>';
+          '<button class="btn small" data-req="resolve" data-id="'+r.id+'">Tamamlandı</button>')+
+          '<button class="btn small danger" data-req="del" data-id="'+r.id+'">Sil</button>';
         return '<tr><td><strong>'+esc(r.institutionName||'-')+'</strong><div class="muted" style="font-size:11px">'+esc(r.institutionCode||'')+' • '+esc(r.institutionEmail||'')+'</div></td>'+
           '<td style="max-width:420px"><div style="white-space:pre-wrap">'+esc(r.message||'(mesaj yok)')+'</div></td>'+
           '<td>'+esc(String(r.created_at||'').slice(0,16))+'</td>'+
           '<td>'+status+'</td>'+
           '<td><div class="row-actions">'+actions+'</div></td></tr>';
       }).join('');
+      state.requests=list;
       Array.prototype.forEach.call(body.querySelectorAll('button[data-req]'),function(b){
         b.addEventListener('click',function(){
           var act=b.getAttribute('data-req');
@@ -503,12 +518,49 @@
           } else if(act==='extend'){
             var inst=instById(Number(b.getAttribute('data-inst')));
             if(inst){switchTab('inst');openExtend(inst);}else{toast('Kurum bulunamadı','err')}
+          } else if(act==='del'){
+            if(!confirm('Bu talep kaydı silinsin mi?'))return;
+            api('/api/super-admin/license-requests/'+encodeURIComponent(b.getAttribute('data-id')),{method:'DELETE'})
+              .then(function(){toast('Talep silindi','ok');loadRequests()}).catch(function(e){toast('Hata: '+e.message,'err')});
           }
         });
       });
     }).catch(function(e){document.getElementById('reqBody').innerHTML='<tr><td colspan="5" class="empty">Yüklenemedi: '+esc(e.message)+'</td></tr>'});
   }
   document.getElementById('refreshReqBtn').addEventListener('click',loadRequests);
+
+  // PDF / yazdır
+  document.getElementById('pdfReqBtn').addEventListener('click',function(){
+    var list=state.requests||[];
+    if(!list.length){toast('Yazdırılacak talep yok','err');return}
+    var rows=list.map(function(r){
+      return '<tr><td>'+esc(r.institutionName||'-')+'<br><span class="m">'+esc(r.institutionCode||'')+' · '+esc(r.institutionEmail||'')+'</span></td>'+
+        '<td>'+esc(r.message||'(mesaj yok)')+'</td>'+
+        '<td>'+esc(String(r.created_at||'').slice(0,16))+'</td>'+
+        '<td>'+esc(r.status==='resolved'?'Tamamlandı':'Bekliyor')+'</td></tr>';
+    }).join('');
+    var win=window.open('','_blank');
+    win.document.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Lisans Talepleri</title>'+
+      '<style>body{font-family:Arial,Helvetica,sans-serif;margin:28px;color:#111}h1{font-size:18px;margin:0 0 4px}'+
+      '.m{color:#666;font-size:11px}p.sub{color:#666;font-size:12px;margin:0 0 18px}'+
+      'table{width:100%;border-collapse:collapse;font-size:12px}th{background:#f2f2f2;text-align:left}'+
+      'th,td{border:1px solid #ccc;padding:6px 8px;vertical-align:top}@media print{@page{size:A4;margin:14mm}}'+
+      '</style></head><body>'+
+      '<h1>Polimersoft QR Menü — Lisans Uzatma Talepleri</h1>'+
+      '<p class="sub">Oluşturma: '+new Date().toLocaleString('tr-TR')+' · Toplam '+list.length+' kayıt</p>'+
+      '<table><thead><tr><th>Kurum</th><th>Talep</th><th>Tarih</th><th>Durum</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+      '<script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script>'+
+      '</body></html>');
+    win.document.close();
+  });
+
+  // Tamamlananları topluca sil
+  document.getElementById('delResolvedBtn').addEventListener('click',function(){
+    if(!confirm('Tamamlandı durumundaki tüm lisans talepleri silinsin mi?'))return;
+    api('/api/super-admin/license-requests/delete-resolved',{method:'POST'})
+      .then(function(d){toast((d.deleted||0)+' talep silindi','ok');loadRequests()})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
 
   // Site ayarları (WhatsApp)
   function waPreview(){

@@ -843,6 +843,31 @@ export const db = {
     return info.changes > 0;
   },
 
+  // Kurumu ve tüm bağlı verilerini kalıcı olarak sil
+  deleteInstitution(institutionId: number) {
+    const inst = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(institutionId) as any;
+    if (!inst) throw new Error('Kurum bulunamadı');
+    if (inst.user_id === 'admin-1') throw new Error('Platform kurumu silinemez');
+
+    const tx = conn.transaction(() => {
+      const users = conn.prepare('SELECT id FROM Users WHERE institution_id = ?').all(institutionId) as any[];
+      for (const u of users) {
+        if (u.id === 'admin-1') continue;
+        conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(u.id);
+      }
+      const contentTables = ['MenuItems', 'Categories', 'Tables', 'WaiterCalls', 'RestaurantSettings'];
+      for (const t of contentTables) {
+        try { conn.prepare(`DELETE FROM ${t} WHERE userId = ?`).run(inst.user_id); } catch { /* yoksay */ }
+      }
+      conn.prepare("DELETE FROM Users WHERE institution_id = ? AND id != 'admin-1'").run(institutionId);
+      conn.prepare('DELETE FROM Licenses WHERE institution_id = ?').run(institutionId);
+      conn.prepare('DELETE FROM LicenseRequests WHERE institution_id = ?').run(institutionId);
+      conn.prepare('DELETE FROM Institutions WHERE id = ?').run(institutionId);
+    });
+    tx();
+    return true;
+  },
+
   // ---- Site ayarları (WhatsApp vb.) ----
   getSiteSetting(key: string): string | null {
     const row = conn.prepare('SELECT value FROM site_settings WHERE key = ?').get(key) as any;
@@ -894,6 +919,14 @@ export const db = {
       .prepare("UPDATE LicenseRequests SET status = 'resolved', resolved_at = datetime('now') WHERE id = ? AND status = 'pending'")
       .run(id);
     return info.changes > 0;
+  },
+  deleteLicenseRequest(id: number) {
+    const info = conn.prepare('DELETE FROM LicenseRequests WHERE id = ?').run(id);
+    return info.changes > 0;
+  },
+  deleteResolvedLicenseRequests() {
+    const info = conn.prepare("DELETE FROM LicenseRequests WHERE status = 'resolved'").run();
+    return info.changes;
   },
 
   // ---- Süper admin: kullanıcılar ----

@@ -516,11 +516,38 @@ async function startServer() {
     } catch (err: any) { res.status(400).json({ error: err.message }); }
   });
 
+  // Kurumu ve tüm bağlı verilerini sil
+  app.delete('/api/super-admin/institution/:id', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const id = Number(req.params.id);
+      if (!id) return res.status(400).json({ error: 'Geçersiz kurum' });
+      db.deleteInstitution(id);
+      res.json({ ok: true });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
   app.get('/api/super-admin/license-requests', (req, res) => {
     if (!requireSuper(req, res)) return;
     try {
       res.json({ requests: db.listAllLicenseRequests() });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.delete('/api/super-admin/license-requests/:id', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const ok = db.deleteLicenseRequest(Number(req.params.id));
+      res.json({ ok });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/license-requests/delete-resolved', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const deleted = db.deleteResolvedLicenseRequests();
+      res.json({ ok: true, deleted });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
   });
 
   app.post('/api/super-admin/license-requests/:id/resolve', (req, res) => {

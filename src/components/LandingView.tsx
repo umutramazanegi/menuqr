@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChefHat, QrCode, Smartphone, BarChart3, Database, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { ChefHat, QrCode, Smartphone, BarChart3, Database, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image, Clock, Users } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
 
 export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin }) => {
@@ -179,46 +179,75 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
         {/* Bento Grid Features */}
         <section id="features" className="relative z-20 max-w-7xl mx-auto px-6 py-32">
           <div className="text-center mb-20 space-y-4">
+            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/20 text-[#e5a962] text-xs font-bold tracking-widest uppercase">
+              <Zap className="w-3.5 h-3.5" /> Neler Sunuyoruz
+            </span>
             <h2 className="text-4xl md:text-5xl font-cinzel font-bold text-white">
-              Her Şey <span className="text-[#e5a962]">Tek Ekranda</span>
+              Restoranınız İçin <span className="text-[#e5a962]">Eksiksiz Çözüm</span>
             </h2>
             <p className="text-[#a19a93] text-lg max-w-2xl mx-auto">
-              Modern restoran yönetiminin tüm araçları yüksek performans ve estetikle birleşti.
+              Menüden masaya, mutfaktan raporlamaya kadar ihtiyacınız olan her şey tek bir panelde. Kurulum yok, uygulama indirme yok.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="md:col-span-2 group">
-              <FeatureCard 
+              <FeatureCard
                 icon={Smartphone}
-                title="Sıfır Uygulama İndirme"
-                desc="Müşterileriniz sadece masadaki QR kodu okutarak anında yüksek çözünürlüklü ve akıcı dijital menünüze erişir. Yüksek hız, maksimum müşteri memnuniyeti."
+                title="Müşteri İçin Sıfır Kurulum"
+                desc="Müşterileriniz masadaki QR kodu telefon kamerasıyla okutur ve uygulama indirmeden menünüze anında ulaşır. Mobil öncelikli, hızlı ve akıcı bir deneyim — beklemeden sipariş fikri, beklemeden menü."
                 large
               />
             </div>
-            <FeatureCard 
+            <FeatureCard
               icon={BarChart3}
-              title="Anlık Senkronizasyon"
-              desc="Fiyat veya ürün değiştiğinde masalardaki menüler saniyesinde güncellenir."
+              title="Anlık Fiyat & Ürün Güncelleme"
+              desc="Fiyat değiştirdiğinizde ya da bir ürünü tükendi olarak işaretlediğinizde masalardaki menü saniyesinde güncellenir. Yeniden baskı, yeniden QR — yok."
             />
-            <FeatureCard 
-              icon={Database}
-              title="Bulut Güvencesi"
-              desc="MSSQL destekli güvenli altyapı ile verileriniz asla kaybolmaz."
+            <FeatureCard
+              icon={QrCode}
+              title="Masa Bazlı QR Kodlar"
+              desc="Her masa için ayrı QR kod üretin, PNG olarak indirin veya tek tıkla yazdırın. Masa numarası QR içine gömülür; sipariş ve garson çağrısı hangi masadan geldiği net görünür."
             />
-            <FeatureCard 
+            <FeatureCard
+              icon={Bell}
+              title="Garson & Hesap Çağrısı"
+              desc="Müşteri tek dokunuşla garson veya hesap çağırır. Çağrılar yönetim panelinde masa bilgisiyle anlık olarak düşer; personel işi bitince tek tıkla kapatır."
+            />
+            <FeatureCard
+              icon={Layers}
+              title="Kategoriler & Sınırsız Ürün"
+              desc="Sıcak içecekler, kahvaltı, tatlı, ana yemek… Kategorilerinizi ve ürünlerinizi dilediğiniz sırayla düzenleyin. Görsel, açıklama, fiyat ve öne çıkan rozetleri (Popüler, Şefin Seçimi, Yeni) yönetin."
+            />
+            <FeatureCard
+              icon={Languages}
+              title="Çok Dilli Menü"
+              desc="Türkçe, İngilizce ve Kürtçe içerik desteği. Turist müşterileriniz kendi dilinde okur; siz tek panelden tüm dilleri yönetirsiniz."
+            />
+            <FeatureCard
+              icon={Image}
+              title="Logo, Kapak & Hikaye"
+              desc="Restoranınızın logosu, kapak görseli, galeri fotoğrafları ve 'Hikayemiz / Tarihçe' bölümüyle menünüzü markanıza özel bir dijital vitrine dönüştürün."
+            />
+            <FeatureCard
               icon={ShieldCheck}
-              title="Çoklu Yetki Sistemi"
-              desc="Şefler, garsonlar ve yöneticiler için farklı paneller."
+              title="Rol Bazlı Güvenli Erişim"
+              desc="Süper yönetici, kurum yöneticisi ve personel için ayrı yetkiler. Kurumlar birbirinin verisini görmez; her kullanıcı yalnızca yetkili olduğu alanlara erişir."
+            />
+            <FeatureCard
+              icon={CreditCard}
+              title="Lisans & Abonelik Yönetimi"
+              desc="Deneme, aylık ve yıllık paketler; kalan gün takibi ve otomatik süre uyarıları. Süre bitiminde güvenli kilit, tek tıkla WhatsApp üzerinden yenileme talebi."
             />
             <div className="relative group overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1a1820] to-[#0c0c0e] border border-[#e5a962]/20 p-8 flex flex-col justify-center items-center text-center min-h-[250px] shadow-2xl hover:border-[#e5a962]/60 transition-colors">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(229,169,98,0.15)_0%,transparent_70%)] opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
               <div className="relative z-10 space-y-6">
-                <h3 className="text-2xl font-bold text-white font-cinzel">Dijitalleşmeye Hazır Mısınız?</h3>
-                <button onClick={onOpenAdmin} className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#e5a962] text-black font-bold hover:scale-105 transition-transform shadow-[0_0_20px_rgba(229,169,98,0.3)]">
-                  Yönetim Paneline Girin
+                <h3 className="text-2xl font-bold text-white font-cinzel">7 Gün Ücretsiz Deneyin</h3>
+                <p className="text-sm text-[#a19a93]">Kredi kartı yok, kurulum yok. Dakikalar içinde menünüz yayında.</p>
+                <a href="/kayit" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#e5a962] text-black font-bold hover:scale-105 transition-transform shadow-[0_0_20px_rgba(229,169,98,0.3)]">
+                  Hemen Başla
                   <ArrowRight className="w-4 h-4" />
-                </button>
+                </a>
               </div>
             </div>
           </div>
