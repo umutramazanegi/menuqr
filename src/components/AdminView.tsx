@@ -60,6 +60,13 @@ interface AdminViewProps {
   onClose: () => void;
 }
 
+const WhatsAppIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    <path d="M12 2C6.48 2 2 6.48 2 12c0 1.77.46 3.44 1.28 4.9L2 22l5.25-1.38A9.94 9.94 0 0 0 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2zm0 18.2c-1.55 0-3-.45-4.22-1.23l-.3-.18-3.12.82.83-3.04-.2-.31A8.16 8.16 0 0 1 3.8 12C3.8 7.48 7.48 3.8 12 3.8S20.2 7.48 20.2 12 16.52 20.2 12 20.2z" />
+    <path d="M16.4 14.2c-.2-.1-1.3-.6-1.5-.7-.2-.1-.4-.1-.5.1-.2.2-.6.7-.7.9-.1.2-.3.2-.5.1-.2-.1-1-.4-1.9-1.1-.7-.6-1.2-1.4-1.3-1.6-.1-.2 0-.4.1-.5.1-.1.2-.3.4-.4.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5-.1-.1-.5-1.3-.7-1.7-.2-.4-.4-.4-.5-.4h-.4c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9s.8 2.2.9 2.4c.1.2 1.6 2.5 3.9 3.4.5.2 1 .4 1.3.5.5.2 1 .1 1.4.1.4-.1 1.3-.5 1.5-1.1.2-.5.2-1 .1-1.1-.1-.1-.2-.2-.4-.3z" />
+  </svg>
+);
+
 export const AdminView: React.FC<AdminViewProps> = ({
   settings,
   categories,
@@ -124,6 +131,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [licenseRequestMsg, setLicenseRequestMsg] = useState('');
   const [licenseRequestBusy, setLicenseRequestBusy] = useState(false);
   const [licenseRequestDone, setLicenseRequestDone] = useState(false);
+  const [whatsapp, setWhatsapp] = useState<{ number: string; message: string; enabled: boolean } | null>(null);
 
   // Form States
   const [settingsForm, setSettingsForm] = useState<RestaurantSettings>({ ...settings });
@@ -227,6 +235,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       fetchDbStatus();
       fetchRawSql();
       fetchLicenseRequests();
+      fetch('/api/whatsapp').then((r) => r.json()).then((d) => setWhatsapp(d)).catch(() => {});
       if (isSuperAdmin) {
         fetchUsers();
       }
@@ -1504,7 +1513,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <div>
                 <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">Lisans Uzatma Talebi Gönder</h3>
                 <p className="text-xs text-[#8c847d]">
-                  Talebiniz yönetici panelinde görünür. Ek olarak doğrudan e-posta ile de ulaşabilirsiniz: <a href="mailto:info@polimersoft.com" className="text-[#e5a962] underline">info@polimersoft.com</a>
+                  Talebiniz WhatsApp üzerinden yöneticiye iletilir. Dilerseniz aynı talebi panel içi kayıt olarak da bırakabilirsiniz.
                 </p>
               </div>
               <textarea
@@ -1514,18 +1523,50 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 placeholder="Örn. 3 aylık pakete geçmek istiyorum. Kalan süre: ..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
               />
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const base = (whatsapp?.message || 'Merhaba, lisansımı uzatmak / yükseltmek istiyorum.').trim();
+                    const details = [
+                      base,
+                      '',
+                      `Kurum: ${settings.name || license?.institution?.name || '-'}`,
+                      `Kurum Kodu: ${license?.institution?.code || '-'}`,
+                      `Kayıtlı E-posta: ${license?.institution?.email || '-'}`,
+                      `Paket: ${license?.packageName || '-'}`,
+                      `Kalan Gün: ${typeof license?.daysLeft === 'number' ? license.daysLeft : '-'}`,
+                    ];
+                    if (licenseRequestMsg.trim()) details.push('', `Not: ${licenseRequestMsg.trim()}`);
+                    const text = encodeURIComponent(details.join('\n'));
+                    const number = (whatsapp?.number || '').replace(/[^\d]/g, '');
+                    if (!number) {
+                      alert('WhatsApp numarası yönetici tarafından henüz tanımlanmamış. Lütfen info@polimersoft.com üzerinden iletişime geçin.');
+                      return;
+                    }
+                    window.open(`https://wa.me/${number}?text=${text}`, '_blank', 'noopener');
+                  }}
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-[#05321a] font-bold text-xs shadow-md transition"
+                >
+                  <WhatsAppIcon className="w-4 h-4" />
+                  <span>WhatsApp ile Gönder</span>
+                </button>
                 <button
                   type="button"
                   onClick={sendLicenseRequest}
                   disabled={licenseRequestBusy}
-                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-60 text-[#0c0c0e] font-bold text-xs shadow-md transition"
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#242132] hover:bg-[#312d44] border border-[#3d3854] disabled:opacity-60 text-[#e5a962] font-bold text-xs transition"
                 >
                   <Mail className="w-4 h-4" />
-                  <span>{licenseRequestBusy ? 'Gönderiliyor...' : 'Talep Gönder'}</span>
+                  <span>{licenseRequestBusy ? 'Gönderiliyor...' : 'Panel Kaydı Olarak Gönder'}</span>
                 </button>
-                {licenseRequestDone && <span className="text-xs text-green-400 font-semibold">Talebiniz iletildi ✓</span>}
+                {licenseRequestDone && <span className="text-xs text-green-400 font-semibold">Talebiniz kaydedildi ✓</span>}
               </div>
+              {whatsapp && !whatsapp.enabled && (
+                <p className="text-[11px] text-amber-300/90">
+                  WhatsApp hattı henüz yönetici tarafından tanımlanmadı. E-posta: <a href="mailto:info@polimersoft.com" className="underline">info@polimersoft.com</a>
+                </p>
+              )}
 
               {licenseRequests.length > 0 && (
                 <div className="pt-2 space-y-2">

@@ -104,6 +104,7 @@
       <div class="tab active" data-tab="inst">Kurumlar</div>
       <div class="tab" data-tab="users">Kullanıcılar</div>
       <div class="tab" data-tab="requests">Lisans Talepleri <span id="reqBadge" class="pill" style="display:none"></span></div>
+      <div class="tab" data-tab="settings">Site Ayarları</div>
     </div>
 
     <!-- Kurumlar -->
@@ -153,6 +154,34 @@
             <thead><tr><th>Kurum</th><th>Talep</th><th>Tarih</th><th>Durum</th><th style="text-align:right">İşlem</th></tr></thead>
             <tbody id="reqBody"><tr><td colspan="5" class="empty">Yükleniyor…</td></tr></tbody>
           </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Site Ayarları -->
+    <div id="tabSettings" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <div class="title">WhatsApp / İletişim Ayarları</div>
+          <button class="btn primary small" id="saveSettingsBtn">Kaydet</button>
+        </div>
+        <div class="formgrid" style="padding:16px">
+          <div class="field full">
+            <label>WhatsApp Numarası (ülke kodu ile, örn. 905551112233)</label>
+            <input id="wa_number" placeholder="905551112233" inputmode="numeric" />
+            <span class="muted" style="font-size:11px">Kurumların "Lisans Uzatma Talebi" bu numaraya yönlendirilir. Boşluk/işaret otomatik temizlenir.</span>
+          </div>
+          <div class="field full">
+            <label>Varsayılan WhatsApp Mesajı</label>
+            <textarea id="wa_message" rows="3" placeholder="Merhaba, lisansımı uzatmak / yükseltmek istiyorum."></textarea>
+          </div>
+          <div class="field full" style="flex-direction:row;align-items:center;gap:8px">
+            <input id="wa_enabled" type="checkbox" style="width:18px;height:18px" />
+            <label for="wa_enabled" style="margin:0">WhatsApp iletişimi aktif (numara girildiğinde çalışır)</label>
+          </div>
+          <div class="field full">
+            <div id="waPreview" class="muted" style="font-size:12px"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -437,8 +466,10 @@
     document.getElementById('tabInst').classList.toggle('hidden',t!=='inst');
     document.getElementById('tabUsers').classList.toggle('hidden',t!=='users');
     document.getElementById('tabRequests').classList.toggle('hidden',t!=='requests');
+    document.getElementById('tabSettings').classList.toggle('hidden',t!=='settings');
     if(t==='users')loadUsers(currentFilter());
     if(t==='requests')loadRequests();
+    if(t==='settings')loadSettings();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.addEventListener('click',function(){switchTab(x.getAttribute('data-tab'))})});
 
@@ -478,6 +509,38 @@
     }).catch(function(e){document.getElementById('reqBody').innerHTML='<tr><td colspan="5" class="empty">Yüklenemedi: '+esc(e.message)+'</td></tr>'});
   }
   document.getElementById('refreshReqBtn').addEventListener('click',loadRequests);
+
+  // Site ayarları (WhatsApp)
+  function waPreview(){
+    var n=(document.getElementById('wa_number').value||'').replace(/[^\d]/g,'');
+    var msg=(document.getElementById('wa_message').value||'').trim();
+    var enabled=document.getElementById('wa_enabled').checked;
+    var el=document.getElementById('waPreview');
+    if(!n){el.innerHTML='<span style="color:#fcd34d">Numara girilmedi — WhatsApp butonu uyarı gösterir.</span>';return}
+    el.innerHTML='Önizleme: <a href="https://wa.me/'+n+'?text='+encodeURIComponent(msg||'Merhaba')+'" target="_blank" rel="noreferrer" style="color:#e5a962">wa.me/'+n+'</a> • '+(enabled?'<span style="color:#86efac">aktif</span>':'<span style="color:#fca5a5">pasif</span>');
+  }
+  function loadSettings(){
+    api('/api/super-admin/site-settings').then(function(d){
+      document.getElementById('wa_number').value=d.whatsapp_number||'';
+      document.getElementById('wa_message').value=d.whatsapp_message||'';
+      document.getElementById('wa_enabled').checked=!!d.whatsapp_enabled;
+      waPreview();
+    }).catch(function(e){toast('Ayarlar yüklenemedi: '+e.message,'err')});
+  }
+  ['wa_number','wa_message'].forEach(function(id){document.getElementById(id).addEventListener('input',waPreview)});
+  document.getElementById('wa_enabled').addEventListener('change',waPreview);
+  document.getElementById('saveSettingsBtn').addEventListener('click',function(){
+    var body={
+      whatsapp_number:document.getElementById('wa_number').value,
+      whatsapp_message:document.getElementById('wa_message').value,
+      whatsapp_enabled:document.getElementById('wa_enabled').checked
+    };
+    api('/api/super-admin/site-settings',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){
+        document.getElementById('wa_number').value=d.resolved.number||document.getElementById('wa_number').value;
+        toast('WhatsApp ayarları kaydedildi','ok');waPreview();
+      }).catch(function(e){toast('Hata: '+e.message,'err')});
+  });
 
   // Modal helpers
   function openModal(id){document.getElementById(id).classList.add('open')}

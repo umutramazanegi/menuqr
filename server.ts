@@ -79,6 +79,15 @@ async function startServer() {
     }
   });
 
+  // Herkese açık WhatsApp iletişim ayarı (lisans talebi yönlendirmesi)
+  app.get('/api/whatsapp', (req, res) => {
+    try {
+      res.json(db.getWhatsappConfig());
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Kullanıcının kendi lisans uzatma talepleri
   app.get('/api/license/requests', (req, res) => {
     try {
@@ -519,6 +528,37 @@ async function startServer() {
     try {
       const ok = db.resolveLicenseRequest(Number(req.params.id));
       res.json({ ok });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  // Süper admin: WhatsApp / site ayarları
+  app.get('/api/super-admin/site-settings', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      res.json({
+        whatsapp_number: db.getSiteSetting('whatsapp_number') || '',
+        whatsapp_message: db.getSiteSetting('whatsapp_message') || '',
+        whatsapp_enabled: db.getSiteSetting('whatsapp_enabled') === '1',
+        resolved: db.getWhatsappConfig(),
+      });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/site-settings', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const b = req.body || {};
+      if (b.whatsapp_number !== undefined) {
+        const number = String(b.whatsapp_number).replace(/[^\d]/g, '').slice(0, 20);
+        db.setSiteSetting('whatsapp_number', number);
+      }
+      if (b.whatsapp_message !== undefined) {
+        db.setSiteSetting('whatsapp_message', String(b.whatsapp_message).slice(0, 500));
+      }
+      if (b.whatsapp_enabled !== undefined) {
+        db.setSiteSetting('whatsapp_enabled', b.whatsapp_enabled ? '1' : '0');
+      }
+      res.json({ ok: true, resolved: db.getWhatsappConfig() });
     } catch (err: any) { res.status(400).json({ error: err.message }); }
   });
 

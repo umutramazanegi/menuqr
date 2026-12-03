@@ -150,6 +150,11 @@ CREATE TABLE IF NOT EXISTS LicenseRequests (
   created_at TEXT DEFAULT (datetime('now')),
   resolved_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 `;
 
 const SETTINGS_COLUMNS = [
@@ -836,6 +841,27 @@ export const db = {
   toggleInstitution(institutionId: number, active: boolean) {
     const info = conn.prepare('UPDATE Institutions SET active = ? WHERE id = ?').run(active ? 1 : 0, institutionId);
     return info.changes > 0;
+  },
+
+  // ---- Site ayarları (WhatsApp vb.) ----
+  getSiteSetting(key: string): string | null {
+    const row = conn.prepare('SELECT value FROM site_settings WHERE key = ?').get(key) as any;
+    return row ? row.value : null;
+  },
+  setSiteSetting(key: string, value: string) {
+    conn
+      .prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, value);
+  },
+  getWhatsappConfig() {
+    const get = (k: string) => {
+      const row = conn.prepare('SELECT value FROM site_settings WHERE key = ?').get(k) as any;
+      return row ? String(row.value || '') : '';
+    };
+    const rawNumber = get('whatsapp_number').replace(/[^\d]/g, '');
+    const message = get('whatsapp_message');
+    const enabled = get('whatsapp_enabled') === '1' && rawNumber.length >= 10;
+    return { number: rawNumber, message, enabled };
   },
 
   // ---- Lisans uzatma talepleri ----
