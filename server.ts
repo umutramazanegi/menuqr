@@ -79,6 +79,37 @@ async function startServer() {
     }
   });
 
+  // Kullanıcının kendi lisans uzatma talepleri
+  app.get('/api/license/requests', (req, res) => {
+    try {
+      const auth = req.headers['authorization'];
+      const sessionUser = typeof auth === 'string' && auth.startsWith('Bearer ')
+        ? db.getSessionUser(auth.slice(7).trim())
+        : null;
+      if (!sessionUser) return res.status(401).json({ error: 'Oturum gerekli' });
+      res.json({ requests: db.listLicenseRequestsByUser(sessionUser.id) });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Lisans uzatma talebi gönder
+  app.post('/api/license/request', (req, res) => {
+    try {
+      const auth = req.headers['authorization'];
+      const sessionUser = typeof auth === 'string' && auth.startsWith('Bearer ')
+        ? db.getSessionUser(auth.slice(7).trim())
+        : null;
+      if (!sessionUser) return res.status(401).json({ error: 'Oturum gerekli' });
+      const inst = db.getInstitutionByUserId(sessionUser.id);
+      if (!inst) return res.status(400).json({ error: 'Kurum bulunamadı' });
+      const result = db.createLicenseRequest(inst.id, sessionUser.id, req.body?.message);
+      res.json({ ok: true, ...result });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Yeni kurum kaydı (7 gün ücretsiz deneme)
   app.post('/api/register', (req, res) => {
     try {
@@ -184,19 +215,45 @@ async function startServer() {
     }
   });
 
+  // Ayarlar: süper admin tüm alanları, kurum yöneticisi yalnızca içerik alanlarını düzenleyebilir
+  const CONTENT_FIELDS = [
+    'name', 'slogan', 'sloganEn', 'sloganKu', 'quote', 'quoteEn', 'quoteKu',
+    'storyTitle', 'storyTitleEn', 'storyTitleKu', 'storyYear',
+    'storyText', 'storyTextEn', 'storyTextKu', 'storyImage',
+    'phone', 'phoneRaw', 'email', 'address', 'googleMapsUrl',
+    'hoursWeekday', 'hoursWeekend', 'hoursNote', 'instagramUrl', 'websiteUrl',
+    'adminPin',
+  ];
   app.put('/api/settings', async (req, res) => {
     try {
-      // Marka / tema / logo ayarları yalnızca süper admin tarafından düzenlenebilir
       const auth = req.headers['authorization'];
       const sessionUser = typeof auth === 'string' && auth.startsWith('Bearer ')
         ? db.getSessionUser(auth.slice(7).trim())
         : null;
-      const role = String(sessionUser?.role || '').trim();
-      if (role !== 'superadmin' && role !== 'super_admin') {
-        return res.status(403).json({ error: 'Bu ayarları yalnızca süper admin düzenleyebilir' });
+      if (!sessionUser) {
+        return res.status(401).json({ error: 'Oturum gerekli' });
       }
+      const role = String(sessionUser.role || '').trim();
       const u = (req.query.u as string) || 'admin-1';
-      const updated = await db.updateSettings(req.body, u);
+
+      if (role === 'superadmin' || role === 'super_admin') {
+        const updated = await db.updateSettings(req.body, u);
+        return res.json(updated);
+      }
+
+      // Kurum kullanıcısı: yalnızca kendi kurumunun içerik alanlarını düzenleyebilir
+      const targetInst = db.getInstitutionByUserId(u);
+      if (!targetInst || Number(sessionUser.institution_id) !== Number(targetInst.id)) {
+        return res.status(403).json({ error: 'Bu kurumun ayarlarını düzenleme yetkiniz yok' });
+      }
+      const filtered: any = {};
+      for (const key of CONTENT_FIELDS) {
+        if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) filtered[key] = req.body[key];
+      }
+      if (Object.keys(filtered).length === 0) {
+        return res.status(400).json({ error: 'Düzenlenebilir alan yok' });
+      }
+      const updated = await db.updateSettings(filtered, u);
       res.json(updated);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -447,6 +504,21 @@ async function startServer() {
       const b = req.body || {};
       db.toggleInstitution(Number(b.institutionId), !!b.active);
       res.json({ ok: true });
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.get('/api/super-admin/license-requests', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      res.json({ requests: db.listAllLicenseRequests() });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/license-requests/:id/resolve', (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const ok = db.resolveLicenseRequest(Number(req.params.id));
+      res.json({ ok });
     } catch (err: any) { res.status(400).json({ error: err.message }); }
   });
 

@@ -35,6 +35,8 @@ import {
   MapPin,
   CheckCircle2,
   Mail,
+  CreditCard,
+  CalendarDays,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
@@ -99,7 +101,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Active Admin Tab
   const [activeTab, setActiveTab] = useState<
-    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users'
+    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users' | 'story' | 'license'
   >('items');
 
   // Image Picker Modal state
@@ -118,6 +120,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Lisans durumu (bant + kilit ekranı)
   const [license, setLicense] = useState<any | null>(null);
+  const [licenseRequests, setLicenseRequests] = useState<any[]>([]);
+  const [licenseRequestMsg, setLicenseRequestMsg] = useState('');
+  const [licenseRequestBusy, setLicenseRequestBusy] = useState(false);
+  const [licenseRequestDone, setLicenseRequestDone] = useState(false);
 
   // Form States
   const [settingsForm, setSettingsForm] = useState<RestaurantSettings>({ ...settings });
@@ -175,10 +181,52 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const authToken = () => {
+    try { return sessionStorage.getItem('admin_token'); } catch (_) { return null; }
+  };
+
+  const fetchLicenseRequests = async () => {
+    const token = authToken();
+    if (!token) return;
+    try {
+      const res = await fetch('/api/license/requests', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLicenseRequests(Array.isArray(data.requests) ? data.requests : []);
+      }
+    } catch (_) {}
+  };
+
+  const sendLicenseRequest = async () => {
+    const token = authToken();
+    if (!token) return;
+    setLicenseRequestBusy(true);
+    setLicenseRequestDone(false);
+    try {
+      const res = await fetch('/api/license/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ message: licenseRequestMsg }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Talep gönderilemedi');
+      setLicenseRequestDone(true);
+      setLicenseRequestMsg('');
+      fetchLicenseRequests();
+    } catch (e: any) {
+      alert('Hata: ' + e.message);
+    } finally {
+      setLicenseRequestBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
       fetchDbStatus();
       fetchRawSql();
+      fetchLicenseRequests();
       if (isSuperAdmin) {
         fetchUsers();
       }
@@ -492,6 +540,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {!isSuperAdmin && license?.hasInstitution && (
+            <button
+              onClick={() => setActiveTab('license')}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                license.suspended || license.expired
+                  ? 'bg-red-950/60 border-red-700/50 text-red-400'
+                  : license.level === 'warn'
+                    ? 'bg-amber-950/60 border-amber-700/50 text-amber-300'
+                    : 'bg-green-950/60 border-green-700/50 text-green-400'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>
+                {license.suspended
+                  ? 'Askıda'
+                  : license.expired
+                    ? 'Lisans doldu'
+                    : `Lisans: ${license.daysLeft} gün`}
+              </span>
+            </button>
+          )}
           {isSuperAdmin && (
             <a
               href="/super-admin"
@@ -550,8 +619,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {[
           { id: 'items', label: 'Ürünler & Fiyatlar', icon: Utensils, count: items.length },
           { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
+          { id: 'story', label: 'Hikayemiz & İletişim', icon: MapPin },
           ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
+          { id: 'license', label: 'Lisansım', icon: CreditCard },
           ...(isSuperAdmin ? [{ id: 'mssql', label: 'Veritabanı (SQLite) & Dokploy', icon: Database }] : []),
           ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
           {
@@ -1249,6 +1320,231 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   />
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 3b: HİKAYEMİZ & İLETİŞİM (kurum yöneticisi düzenler)   */}
+        {/* ========================================================= */}
+        {activeTab === 'story' && (
+          <div className="space-y-6">
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
+                    Hikayemiz & İletişim Bilgileri
+                  </h3>
+                  <p className="text-xs text-[#8c847d]">
+                    Restoran adı, slogan, adres, iletişim, çalışma saatleri ve tarihçe metnini düzenleyin.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onUpdateSettings(settingsForm);
+                    alert('Bilgiler başarıyla kaydedildi!');
+                  }}
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition shrink-0"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Kaydet</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Restoran Adı</label>
+                  <input type="text" value={settingsForm.name} onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hoş Geldiniz Sloganı</label>
+                  <input type="text" value={settingsForm.slogan} onChange={(e) => setSettingsForm({ ...settingsForm, slogan: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Atmosferik Alıntı / Karşılama Sözü</label>
+                  <textarea rows={2} value={settingsForm.quote} onChange={(e) => setSettingsForm({ ...settingsForm, quote: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Telefon Numarası</label>
+                  <input type="text" value={settingsForm.phone} onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">E-Posta Adresi</label>
+                  <input type="email" value={settingsForm.email} onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Açık Adres</label>
+                  <input type="text" value={settingsForm.address} onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hafta İçi Çalışma Saatleri</label>
+                  <input type="text" value={settingsForm.hoursWeekday} onChange={(e) => setSettingsForm({ ...settingsForm, hoursWeekday: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hafta Sonu Çalışma Saatleri</label>
+                  <input type="text" value={settingsForm.hoursWeekend} onChange={(e) => setSettingsForm({ ...settingsForm, hoursWeekend: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Instagram Adresi</label>
+                  <input type="text" value={settingsForm.instagramUrl} onChange={(e) => setSettingsForm({ ...settingsForm, instagramUrl: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Yönetici Giriş PIN Kodu</label>
+                  <input type="text" value={settingsForm.adminPin} onChange={(e) => setSettingsForm({ ...settingsForm, adminPin: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Tarihçe & Hikaye Metni</label>
+                  <textarea rows={5} value={settingsForm.storyText} onChange={(e) => setSettingsForm({ ...settingsForm, storyText: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+              </div>
+            </div>
+
+            {/* Hikaye görseli (içerik) */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-3">
+              <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">Hikayemiz / Tarihçe Görseli</h3>
+              <div className="flex items-center gap-4">
+                <div className="w-40 h-24 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45] flex items-center justify-center shrink-0">
+                  {settingsForm.storyImage ? (
+                    <img src={settingsForm.storyImage} alt="Story" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <ImageIcon className="w-8 h-8 text-[#555]" />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setImagePickerConfig({
+                      isOpen: true,
+                      title: 'Hikaye & Tarihçe Görseli Seç / Değiştir',
+                      currentUrl: settingsForm.storyImage,
+                      onSelect: (url) => setSettingsForm({ ...settingsForm, storyImage: url }),
+                    })
+                  }
+                  className="px-4 py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center gap-1.5 transition"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Görsel Seç / Değiştir</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 3c: LİSANSIM (süre + uzatma talebi)                    */}
+        {/* ========================================================= */}
+        {activeTab === 'license' && (
+          <div className="space-y-6">
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div className="flex items-center gap-3">
+                <div className={`p-3 rounded-xl border ${license?.suspended || license?.expired ? 'bg-red-950/60 border-red-700/50 text-red-400' : license?.level === 'warn' ? 'bg-amber-950/60 border-amber-700/50 text-amber-300' : 'bg-green-950/60 border-green-700/50 text-green-400'}`}>
+                  <CreditCard className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">Lisans Bilgileri</h3>
+                  <p className="text-xs text-[#8c847d]">
+                    {license?.hasInstitution ? (license.suspended ? 'Kurum hesabı askıya alınmış' : license.expired ? 'Lisans süreniz doldu' : 'Lisansınız aktif') : 'Lisans kaydı bulunamadı'}
+                  </p>
+                </div>
+              </div>
+
+              {license?.hasInstitution && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Paket</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.packageName || '-'}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Başlangıç</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.license?.start_date || '-'}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Bitiş</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.license?.end_date || '-'}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Kalan Gün</span>
+                      <p className={`text-xs font-bold ${typeof license.daysLeft === 'number' && license.daysLeft < 0 ? 'text-red-400' : license.level === 'warn' ? 'text-amber-300' : 'text-green-400'}`}>
+                        {typeof license.daysLeft === 'number' ? (license.daysLeft < 0 ? `${Math.abs(license.daysLeft)} gün önce doldu` : `${license.daysLeft} gün`) : '-'}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Maks. Ürün</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.maxItems == null ? 'Sınırsız' : license.maxItems}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Maks. Kategori</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.maxCategories == null ? 'Sınırsız' : license.maxCategories}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Kurum Kodu</span>
+                      <p className="text-xs font-bold text-[#e5a962]">{license.institution?.code || '-'}</p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                      <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Durum</span>
+                      <p className="text-xs font-bold">
+                        {license.suspended ? <span className="text-red-400">Askıda</span> : license.expired ? <span className="text-red-400">Süresi Doldu</span> : license.level === 'warn' ? <span className="text-amber-300">Yakında Bitecek</span> : <span className="text-green-400">Aktif</span>}
+                      </p>
+                    </div>
+                  </div>
+
+                  {license.level === 'warn' && !license.expired && (
+                    <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs">
+                      Lisans sürenizin dolmasına {license.daysLeft} gün kaldı. Kesintisiz kullanım için uzatma talebi gönderebilirsiniz.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Uzatma talebi */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div>
+                <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">Lisans Uzatma Talebi Gönder</h3>
+                <p className="text-xs text-[#8c847d]">
+                  Talebiniz yönetici panelinde görünür. Ek olarak doğrudan e-posta ile de ulaşabilirsiniz: <a href="mailto:info@polimersoft.com" className="text-[#e5a962] underline">info@polimersoft.com</a>
+                </p>
+              </div>
+              <textarea
+                rows={3}
+                value={licenseRequestMsg}
+                onChange={(e) => setLicenseRequestMsg(e.target.value)}
+                placeholder="Örn. 3 aylık pakete geçmek istiyorum. Kalan süre: ..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={sendLicenseRequest}
+                  disabled={licenseRequestBusy}
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-60 text-[#0c0c0e] font-bold text-xs shadow-md transition"
+                >
+                  <Mail className="w-4 h-4" />
+                  <span>{licenseRequestBusy ? 'Gönderiliyor...' : 'Talep Gönder'}</span>
+                </button>
+                {licenseRequestDone && <span className="text-xs text-green-400 font-semibold">Talebiniz iletildi ✓</span>}
+              </div>
+
+              {licenseRequests.length > 0 && (
+                <div className="pt-2 space-y-2">
+                  <span className="text-[10px] uppercase tracking-wider text-[#8c847d] font-bold">Geçmiş Talepler</span>
+                  <div className="space-y-2 max-h-56 overflow-y-auto">
+                    {licenseRequests.map((r) => (
+                      <div key={r.id} className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a] text-xs flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[#c8c0b6] break-words">{r.message || '(Mesaj yok)'}</p>
+                          <span className="text-[10px] text-[#8c847d]">{String(r.created_at || '').slice(0, 16)}</span>
+                        </div>
+                        <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border ${r.status === 'resolved' ? 'bg-green-950/60 border-green-700/50 text-green-400' : 'bg-amber-950/60 border-amber-700/50 text-amber-300'}`}>
+                          {r.status === 'resolved' ? 'Tamamlandı' : 'Bekliyor'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

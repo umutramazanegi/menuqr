@@ -140,6 +140,16 @@ CREATE TABLE IF NOT EXISTS Sessions (
   created_at TEXT DEFAULT (datetime('now')),
   expires_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS LicenseRequests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  institution_id INTEGER NOT NULL,
+  user_id TEXT,
+  message TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT DEFAULT (datetime('now')),
+  resolved_at TEXT
+);
 `;
 
 const SETTINGS_COLUMNS = [
@@ -825,6 +835,38 @@ export const db = {
 
   toggleInstitution(institutionId: number, active: boolean) {
     const info = conn.prepare('UPDATE Institutions SET active = ? WHERE id = ?').run(active ? 1 : 0, institutionId);
+    return info.changes > 0;
+  },
+
+  // ---- Lisans uzatma talepleri ----
+  createLicenseRequest(institutionId: number, userId: string, message?: string) {
+    const info = conn
+      .prepare('INSERT INTO LicenseRequests (institution_id, user_id, message, status) VALUES (?, ?, ?, ?)')
+      .run(institutionId, userId, message ? String(message).slice(0, 1000) : null, 'pending');
+    return { id: Number(info.lastInsertRowid) };
+  },
+  listLicenseRequestsByUser(userId: string) {
+    const inst = getInstitutionByUserId(userId);
+    if (!inst) return [];
+    return conn
+      .prepare('SELECT id, message, status, created_at, resolved_at FROM LicenseRequests WHERE institution_id = ? ORDER BY id DESC')
+      .all(inst.id);
+  },
+  listAllLicenseRequests() {
+    const rows = conn
+      .prepare(
+        `SELECT r.id, r.institution_id, r.user_id, r.message, r.status, r.created_at, r.resolved_at,
+                i.name AS institutionName, i.code AS institutionCode, i.email AS institutionEmail
+         FROM LicenseRequests r LEFT JOIN Institutions i ON i.id = r.institution_id
+         ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.id DESC`
+      )
+      .all();
+    return rows;
+  },
+  resolveLicenseRequest(id: number) {
+    const info = conn
+      .prepare("UPDATE LicenseRequests SET status = 'resolved', resolved_at = datetime('now') WHERE id = ? AND status = 'pending'")
+      .run(id);
     return info.changes > 0;
   },
 

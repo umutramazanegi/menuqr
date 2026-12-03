@@ -103,6 +103,7 @@
     <div class="tabs">
       <div class="tab active" data-tab="inst">Kurumlar</div>
       <div class="tab" data-tab="users">Kullanıcılar</div>
+      <div class="tab" data-tab="requests">Lisans Talepleri <span id="reqBadge" class="pill" style="display:none"></span></div>
     </div>
 
     <!-- Kurumlar -->
@@ -135,6 +136,22 @@
           <table>
             <thead><tr><th>Kullanıcı</th><th>E-posta</th><th>Kurum</th><th>Rol</th><th>Durum</th><th style="text-align:right">İşlem</th></tr></thead>
             <tbody id="usersBody"><tr><td colspan="6" class="empty">Yükleniyor…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lisans Talepleri -->
+    <div id="tabRequests" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <div class="title">Lisans Uzatma Talepleri</div>
+          <button class="btn small" id="refreshReqBtn">Yenile</button>
+        </div>
+        <div style="overflow:auto">
+          <table>
+            <thead><tr><th>Kurum</th><th>Talep</th><th>Tarih</th><th>Durum</th><th style="text-align:right">İşlem</th></tr></thead>
+            <tbody id="reqBody"><tr><td colspan="5" class="empty">Yükleniyor…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -251,6 +268,7 @@
     api('/api/license?u=admin-1').then(function(l){document.getElementById('who').textContent='Oturum aktif'}).catch(function(){});
     loadInstitutions();
     loadUsers();
+    loadRequests();
   }
 
   function levelClass(l){return l==='ok'?'ok':l==='warn'?'warn':'exp'}
@@ -418,9 +436,48 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.classList.toggle('active',x.getAttribute('data-tab')===t)});
     document.getElementById('tabInst').classList.toggle('hidden',t!=='inst');
     document.getElementById('tabUsers').classList.toggle('hidden',t!=='users');
+    document.getElementById('tabRequests').classList.toggle('hidden',t!=='requests');
     if(t==='users')loadUsers(currentFilter());
+    if(t==='requests')loadRequests();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(x){x.addEventListener('click',function(){switchTab(x.getAttribute('data-tab'))})});
+
+  // Lisans talepleri
+  function loadRequests(){
+    document.getElementById('reqBody').innerHTML='<tr><td colspan="5" class="empty">Yükleniyor…</td></tr>';
+    api('/api/super-admin/license-requests').then(function(d){
+      var list=d.requests||[];
+      var pend=list.filter(function(r){return r.status==='pending'}).length;
+      var badge=document.getElementById('reqBadge');
+      if(pend>0){badge.style.display='inline-block';badge.textContent=pend}else{badge.style.display='none'}
+      var body=document.getElementById('reqBody');
+      if(!list.length){body.innerHTML='<tr><td colspan="5" class="empty">Henüz lisans talebi yok.</td></tr>';return}
+      body.innerHTML=list.map(function(r){
+        var status=r.status==='resolved'?'<span class="badge ok">Tamamlandı</span>':'<span class="badge warn">Bekliyor</span>';
+        var actions=r.status==='resolved'?'<span class="muted" style="font-size:12px">—</span>':
+          '<button class="btn small primary" data-req="extend" data-inst="'+r.institution_id+'">Uzat</button>'+
+          '<button class="btn small" data-req="resolve" data-id="'+r.id+'">Tamamlandı</button>';
+        return '<tr><td><strong>'+esc(r.institutionName||'-')+'</strong><div class="muted" style="font-size:11px">'+esc(r.institutionCode||'')+' • '+esc(r.institutionEmail||'')+'</div></td>'+
+          '<td style="max-width:420px"><div style="white-space:pre-wrap">'+esc(r.message||'(mesaj yok)')+'</div></td>'+
+          '<td>'+esc(String(r.created_at||'').slice(0,16))+'</td>'+
+          '<td>'+status+'</td>'+
+          '<td><div class="row-actions">'+actions+'</div></td></tr>';
+      }).join('');
+      Array.prototype.forEach.call(body.querySelectorAll('button[data-req]'),function(b){
+        b.addEventListener('click',function(){
+          var act=b.getAttribute('data-req');
+          if(act==='resolve'){
+            api('/api/super-admin/license-requests/'+encodeURIComponent(b.getAttribute('data-id'))+'/resolve',{method:'POST'})
+              .then(function(){toast('Talep tamamlandı','ok');loadRequests()}).catch(function(e){toast('Hata: '+e.message,'err')});
+          } else if(act==='extend'){
+            var inst=instById(Number(b.getAttribute('data-inst')));
+            if(inst){switchTab('inst');openExtend(inst);}else{toast('Kurum bulunamadı','err')}
+          }
+        });
+      });
+    }).catch(function(e){document.getElementById('reqBody').innerHTML='<tr><td colspan="5" class="empty">Yüklenemedi: '+esc(e.message)+'</td></tr>'});
+  }
+  document.getElementById('refreshReqBtn').addEventListener('click',loadRequests);
 
   // Modal helpers
   function openModal(id){document.getElementById(id).classList.add('open')}
