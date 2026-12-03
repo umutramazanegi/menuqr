@@ -396,7 +396,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* MSSQL status badge */}
+          {/* Veritabanı durum rozeti */}
           {isSuperAdmin && (
             <div
               onClick={() => setActiveTab('mssql')}
@@ -408,7 +408,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             >
               <Database className="w-3.5 h-3.5" />
               <span>
-                {dbStatus?.connected ? `MSSQL Aktif (${dbStatus.latencyMs}ms)` : 'MSSQL Sunucu Modu'}
+                {dbStatus?.connected ? `SQLite Aktif (${dbStatus.latencyMs}ms)` : 'SQLite Modu'}
               </span>
             </div>
           )}
@@ -444,7 +444,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
           { id: 'branding', label: 'Restoran & Marka', icon: Settings },
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
-          ...(isSuperAdmin ? [{ id: 'mssql', label: 'MSSQL Veritabanı & Dokploy', icon: Database }] : []),
+          ...(isSuperAdmin ? [{ id: 'mssql', label: 'Veritabanı (SQLite) & Dokploy', icon: Database }] : []),
           ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
           {
             id: 'calls',
@@ -1287,12 +1287,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </div>
                   <div>
                     <h3 className="text-base font-bold font-cinzel text-[#f5e6d3]">
-                      MSSQL Veritabanı Bağlantı Durumu
+                      SQLite Veritabanı Durumu
                     </h3>
                     <p className="text-xs text-[#8c847d]">
                       {dbStatus?.connected
-                        ? `MSSQL Sunucusuna Başarıyla Bağlı (${dbStatus.latencyMs} ms gecikme)`
-                        : 'MSSQL Sunucu Bağlantısı Bekleniyor (Yerel Yedek Veri Depolama Aktif)'}
+                        ? `SQLite veritabanına bağlı (${dbStatus.latencyMs} ms)`
+                        : 'SQLite veritabanı başlatılıyor...'}
                     </p>
                   </div>
                 </div>
@@ -1311,7 +1311,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md"
                   >
                     <Database className="w-3.5 h-3.5" />
-                    <span>{isMigrating ? 'Tablolar Oluşturuluyor...' : 'MSSQL Tablolarını Oluştur & Eşitle'}</span>
+                    <span>{isMigrating ? 'Tablolar Oluşturuluyor...' : 'SQLite Tablolarını Oluştur & Eşitle'}</span>
                   </button>
                 </div>
               </div>
@@ -1325,20 +1325,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
               {/* Connection Specs */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                 <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
-                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Sunucu IP</span>
-                  <p className="text-xs font-mono font-bold text-[#e5a962]">213.142.148.209</p>
-                </div>
-                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
-                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Port</span>
-                  <p className="text-xs font-mono font-bold text-[#e5a962]">1433</p>
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Sürücü</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">{dbStatus?.type || 'sqlite'}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
                   <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Veritabanı</span>
-                  <p className="text-xs font-mono font-bold text-[#e5a962]">qrkd</p>
+                  <p className="text-xs font-mono font-bold text-[#e5a962] break-all">{dbStatus?.database || 'menuqr.db'}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
-                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Kullanıcı</span>
-                  <p className="text-xs font-mono font-bold text-[#e5a962]">sa</p>
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Kategori</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">{dbStatus?.totalCategories ?? 0}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#1b1924] border border-[#2c293a]">
+                  <span className="text-[10px] text-[#8c847d] uppercase font-semibold">Ürün</span>
+                  <p className="text-xs font-mono font-bold text-[#e5a962]">{dbStatus?.totalItems ?? 0}</p>
                 </div>
               </div>
             </div>
@@ -1364,13 +1364,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <div className="p-3.5 rounded-xl bg-[#0e0d13] border border-[#22202c] font-mono text-[11px] text-[#e5a962] space-y-1">
                     <p>NODE_ENV=production</p>
                     <p>PORT=3000</p>
-                    <p>DB_SERVER=213.142.148.209</p>
-                    <p>DB_USER=sa</p>
-                    <p>DB_PASSWORD=Matematik.2587</p>
-                    <p>DB_DATABASE=qrkd</p>
-                    <p>DB_PORT=1433</p>
-                    <p>DB_ENCRYPT=false</p>
+                    <p>DB_PATH=/app/data/menuqr.db</p>
                     <p>ADMIN_PIN=KendiSifreniz</p>
+                    <p>APP_URL=https://menu.polimersoft.com</p>
                   </div>
                 </div>
 
@@ -1387,7 +1383,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold font-cinzel text-[#f5e6d3]">
-                      MSSQL DDL Tablo Şeması
+                      SQLite DDL Tablo Şeması
                     </h4>
                     <button
                       onClick={() => {
@@ -1402,7 +1398,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     </button>
                   </div>
                   <p className="text-xs text-[#8c847d]">
-                    SQL Server Management Studio (SSMS) üzerinden doğrudan çalıştırabileceğiniz tablo scripti.
+                    Uygulama açılışında otomatik oluşturulan SQLite tablo şeması.
                   </p>
                 </div>
 

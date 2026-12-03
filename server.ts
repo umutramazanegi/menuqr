@@ -3,21 +3,21 @@ import path from 'path';
 import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initMssqlConnection, DDL_SCHEMA_SQL, getMssqlConfig } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig } from './src/server/db';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
 
-  // Try initial background connection to MSSQL
-  initMssqlConnection().catch((e) => {
-    console.warn('[MSSQL Initial Connect]', e.message);
+  // SQLite veritabanını başlat / şemayı doğrula
+  initDatabase().catch((e) => {
+    console.warn('[SQLite Initial Connect]', e.message);
   });
 
   // --- API ROUTES ---
@@ -293,7 +293,7 @@ async function startServer() {
 
   app.post('/api/db/reconnect', async (req, res) => {
     try {
-      const connected = await initMssqlConnection();
+      const connected = await initDatabase();
       const status = await db.getDbStatus();
       res.json({ connected, status });
     } catch (err: any) {
@@ -311,7 +311,7 @@ async function startServer() {
   });
 
   app.get('/api/db/schema-sql', (req, res) => {
-    res.json({ sql: DDL_SCHEMA_SQL, config: getMssqlConfig() });
+    res.json({ sql: DDL_SCHEMA_SQL, config: getDbConfig() });
   });
 
   // --- VITE MIDDLEWARE / STATIC ASSETS ---

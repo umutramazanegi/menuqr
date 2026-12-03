@@ -12,10 +12,11 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - DB_SERVER=213.142.148.209
-      - DB_USER=sa
-      - DB_PASSWORD=Matematik.2587
-      - DB_DATABASE=qrkd
-      - DB_PORT=1433
-      - DB_ENCRYPT=false
+      - DB_PATH=/app/data/menuqr.db
       - ADMIN_PIN=1234
+      - APP_URL=https://menu.polimersoft.com
+    volumes:
+      - qr_menu_data:/app/data
+
+volumes:
+  qr_menu_data:

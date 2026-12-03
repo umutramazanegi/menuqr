@@ -90,7 +90,7 @@ export interface WaiterCall {
 
 export interface DbStatus {
   connected: boolean;
-  type: 'mssql' | 'local_fallback';
+  type: 'sqlite' | 'mssql' | 'local_fallback';
   server: string;
   database: string;
   user: string;

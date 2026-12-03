@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# SQLite veritabanı ve yerel veri
+data/
+*.db
+*.db-wal
+*.db-shm
+menu_data.json
