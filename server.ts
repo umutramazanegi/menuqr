@@ -3,7 +3,7 @@ import path from 'path';
 import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId } from './src/server/db';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -101,7 +101,7 @@ async function startServer() {
         ? db.getSessionUser(auth.slice(7).trim())
         : null;
       if (!sessionUser) return res.status(401).json({ error: 'Oturum gerekli' });
-      const inst = db.getInstitutionByUserId(sessionUser.id);
+      const inst = getInstitutionByUserId(sessionUser.id);
       if (!inst) return res.status(400).json({ error: 'Kurum bulunamadı' });
       const result = db.createLicenseRequest(inst.id, sessionUser.id, req.body?.message);
       res.json({ ok: true, ...result });
@@ -242,7 +242,7 @@ async function startServer() {
       }
 
       // Kurum kullanıcısı: yalnızca kendi kurumunun içerik alanlarını düzenleyebilir
-      const targetInst = db.getInstitutionByUserId(u);
+      const targetInst = getInstitutionByUserId(u);
       if (!targetInst || Number(sessionUser.institution_id) !== Number(targetInst.id)) {
         return res.status(403).json({ error: 'Bu kurumun ayarlarını düzenleme yetkiniz yok' });
       }
