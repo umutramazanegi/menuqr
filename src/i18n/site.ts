@@ -85,9 +85,7 @@ export interface SiteUIStrings {
       contactNote: string;
     };
   };
-}
-
-export const siteUI: Record<SiteLang, SiteUIStrings> = {
+}export const siteUI: Record<SiteLang, SiteUIStrings> = {
   TR: {
     brand: 'Polimersoft',
     tagline: 'Yeni Nesil QR Menü',

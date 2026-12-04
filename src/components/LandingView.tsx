@@ -321,7 +321,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                   </div>
                   <span className="font-cinzel text-xl font-bold text-white tracking-wide">Polimersoft</span>
                 </div>
-                <p className="text-sm text-[#8c847d] leading-relaxed max-w-sm">{ui.siteFooter.about}</p>
+                <p className="text-sm text-[#8c847d] leading-relaxed max-w-sm">{L.siteFooter.about}</p>
                 {/* Language mini-switcher */}
                 <div className="mt-5 inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
                   <Globe className="w-3.5 h-3.5 text-[#8c847d] mx-1.5" />
@@ -340,17 +340,17 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
 
               {/* Product */}
               <div>
-                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{ui.siteFooter.product}</h4>
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{L.siteFooter.product}</h4>
                 <ul className="space-y-2.5 text-sm">
-                  <li><a href="#features" className="text-[#a49d95] hover:text-white transition">{ui.siteFooter.features}</a></li>
-                  <li><a href="/kayit" className="text-[#a49d95] hover:text-white transition">{ui.siteFooter.register}</a></li>
-                  <li><button onClick={onOpenAdmin} className="text-[#a49d95] hover:text-white transition">{ui.siteFooter.admin}</button></li>
+                  <li><a href="#features" className="text-[#a49d95] hover:text-white transition">{L.siteFooter.features}</a></li>
+                  <li><a href="/kayit" className="text-[#a49d95] hover:text-white transition">{L.siteFooter.register}</a></li>
+                  <li><button onClick={onOpenAdmin} className="text-[#a49d95] hover:text-white transition">{L.siteFooter.admin}</button></li>
                 </ul>
               </div>
 
               {/* Legal */}
               <div>
-                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{ui.siteFooter.legal}</h4>
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{L.siteFooter.legal}</h4>
                 <ul className="space-y-2.5 text-sm">
                   <li><a href="/kvkk" className="text-[#a49d95] hover:text-white transition">{ui.footer.kvkk}</a></li>
                   <li><a href="/cerez-politikasi" className="text-[#a49d95] hover:text-white transition">{ui.footer.cookiePolicy}</a></li>
@@ -361,8 +361,8 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
 
               {/* Contact */}
               <div>
-                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{ui.siteFooter.contact}</h4>
-                <p className="text-sm text-[#8c847d] mb-3">{ui.siteFooter.contactNote}</p>
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{L.siteFooter.contact}</h4>
+                <p className="text-sm text-[#8c847d] mb-3">{L.siteFooter.contactNote}</p>
                 <a href="mailto:info@polimersoft.com" className="inline-flex items-center gap-2 text-sm text-[#a49d95] hover:text-[#e5a962] transition">
                   <Mail className="w-4 h-4" />
                   info@polimersoft.com
