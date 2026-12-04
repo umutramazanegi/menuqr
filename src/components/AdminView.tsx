@@ -37,6 +37,12 @@ import {
   Mail,
   CreditCard,
   CalendarDays,
+  User,
+  Eye,
+  EyeOff,
+  Loader2,
+  ChefHat,
+  ArrowRight,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
@@ -99,6 +105,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [usernameInput, setUsernameInput] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Math Captcha State
   const [mathNum1, setMathNum1] = useState(Math.floor(Math.random() * 9) + 1);
@@ -280,6 +288,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
     
     setMathError(false);
+    setIsSubmitting(true);
 
     try {
       const res = await fetch('/api/admin/login', {
@@ -320,6 +329,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
     } catch (err) {
       console.error(err);
       setPinError(true);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -353,95 +364,203 @@ export const AdminView: React.FC<AdminViewProps> = ({
   // PIN Login Gate
   if (!isAuthenticated) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-sm rounded-3xl bg-[#14131b] border border-[#2b2938] p-6 text-center space-y-5 shadow-2xl"
-        >
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#e5a962]/20 border border-[#e5a962]/40 text-[#e5a962] flex items-center justify-center">
-            <Lock className="w-7 h-7" />
-          </div>
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#07070a] text-white">
+        {/* Ambient glows */}
+        <div className="pointer-events-none fixed inset-0">
+          <div className="absolute -top-32 -left-24 w-[42rem] h-[42rem] rounded-full bg-[#e5a962]/10 blur-[140px]" />
+          <div className="absolute -bottom-40 -right-24 w-[38rem] h-[38rem] rounded-full bg-[#b37a3c]/10 blur-[150px]" />
+          <div className="absolute inset-0 opacity-[0.04] [background-image:linear-gradient(#fff_1px,transparent_1px),linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:44px_44px]" />
+        </div>
 
-          <div>
-            <h3 className="text-lg font-bold font-cinzel text-[#f5e6d3]">
-              Yönetici Paneli Girişi
-            </h3>
-            <p className="text-xs text-[#8c847d] mt-1">
-              Lütfen kullanıcı adı ve şifrenizi giriniz.
-            </p>
-          </div>
+        <div className="relative z-10 min-h-full flex items-center justify-center p-4 sm:p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.45, ease: 'easeOut' }}
+            className="w-full max-w-4xl rounded-[28px] overflow-hidden border border-white/10 bg-white/[0.03] backdrop-blur-2xl shadow-[0_30px_120px_rgba(0,0,0,0.75)] grid lg:grid-cols-2"
+          >
+            {/* Left brand panel */}
+            <div className="relative hidden lg:flex flex-col justify-between p-9 bg-gradient-to-br from-[#15130f] via-[#120f0c] to-[#0b0a08] border-r border-white/10">
+              <div className="absolute inset-0 opacity-60 [background:radial-gradient(circle_at_25%_15%,rgba(229,169,98,0.22),transparent_55%)]" />
+              <div className="relative">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center shadow-[0_0_28px_rgba(229,169,98,0.45)]">
+                    <ChefHat className="w-6 h-6 text-[#0b0a08]" />
+                  </div>
+                  <div className="leading-tight">
+                    <div className="font-cinzel text-2xl font-bold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-[#f7e9d6] to-[#d4c3af]">Polimersoft</div>
+                    <div className="text-[10px] uppercase tracking-[0.22em] text-[#e5a962] font-semibold">Yeni Nesil QR Menü</div>
+                  </div>
+                </div>
 
-          <form onSubmit={handlePinSubmit} className="space-y-4 text-left">
-            {/* Username Input */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
-                Kullanıcı Adı
-              </label>
-              <input
-                type="text"
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
-                placeholder="Kullanıcı Adınız"
-                className="w-full px-3.5 py-3 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]"
-                required
-              />
+                <h2 className="mt-12 text-3xl font-cinzel font-bold leading-tight text-[#f5e6d3]">
+                  Restoranınızı<br />
+                  <span className="text-[#e5a962]">tek panelden</span> yönetin
+                </h2>
+                <p className="mt-3 text-sm text-[#a29a92] leading-relaxed max-w-xs">
+                  Menü, fiyat, masa, QR kod ve garson çağrılarınız — hepsi güvenli yönetim panelinde.
+                </p>
+
+                <ul className="mt-8 space-y-3">
+                  {[
+                    'Anlık menü & fiyat güncelleme',
+                    'Masa bazlı QR kod yönetimi',
+                    'Canlı garson & hesap çağrıları',
+                  ].map((f) => (
+                    <li key={f} className="flex items-center gap-2.5 text-sm text-[#d5cec6]">
+                      <span className="w-5 h-5 rounded-full bg-[#e5a962]/15 border border-[#e5a962]/35 text-[#e5a962] flex items-center justify-center shrink-0">
+                        <Check className="w-3 h-3" />
+                      </span>
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="relative text-[11px] text-[#6f6862] pt-8">© {new Date().getFullYear()} Polimersoft. Tüm hakları saklıdır.</p>
             </div>
 
-            {/* PIN Input */}
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
-                Şifre
-              </label>
-              <input
-                type="password"
-                maxLength={8}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Şifreniz"
-                className="w-full text-center tracking-widest text-2xl py-3 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-[#e5a962] font-mono focus:outline-none focus:border-[#e5a962]"
-                required
-              />
-              {pinError && (
-                <p className="text-xs text-red-400 font-medium text-center mt-1">Hatalı kullanıcı adı veya şifre! Lütfen tekrar deneyin.</p>
-              )}
-            </div>
+            {/* Right form panel */}
+            <div className="p-6 sm:p-9">
+              {/* Mobile brand */}
+              <div className="lg:hidden flex items-center gap-3 mb-7">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center">
+                  <ChefHat className="w-5 h-5 text-[#0b0a08]" />
+                </div>
+                <div className="leading-tight">
+                  <div className="font-cinzel text-lg font-bold text-[#f5e6d3]">Polimersoft</div>
+                  <div className="text-[9px] uppercase tracking-[0.2em] text-[#e5a962] font-semibold">Yeni Nesil QR Menü</div>
+                </div>
+              </div>
 
-            {/* Math Captcha */}
-            <div className="space-y-1 pt-2">
-              <label className="text-[11px] font-semibold text-[#8c847d] uppercase tracking-wider block">
-                Robot Değilim ( {mathNum1} + {mathNum2} = ? )
-              </label>
-              <input
-                type="number"
-                value={mathAnswer}
-                onChange={(e) => setMathAnswer(e.target.value)}
-                placeholder="Sonucu giriniz"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1b1924] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]"
-                required
-              />
-              {mathError && (
-                <p className="text-xs text-red-400 font-medium mt-1">Matematik işlemi hatalı!</p>
-              )}
-            </div>
+              <div className="mb-7">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/25 text-[#e5a962] text-[11px] font-bold tracking-wide uppercase mb-4">
+                  <Lock className="w-3.5 h-3.5" />
+                  Güvenli Giriş
+                </div>
+                <h3 className="text-2xl font-bold text-[#f5e6d3]">Yönetici Paneli Girişi</h3>
+                <p className="text-sm text-[#8c847d] mt-1">Devam etmek için hesap bilgilerinizi girin.</p>
+              </div>
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 py-2.5 rounded-xl bg-[#1d1b26] text-[#8c847d] hover:text-white text-xs font-semibold transition"
-              >
-                İptal
-              </button>
-              <button
-                type="submit"
-                className="flex-1 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition"
-              >
-                Giriş Yap
-              </button>
+              <form onSubmit={handlePinSubmit} className="space-y-4">
+                {/* Username */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
+                    Kullanıcı Adı
+                  </label>
+                  <div className="relative group">
+                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
+                    <input
+                      type="text"
+                      value={usernameInput}
+                      onChange={(e) => setUsernameInput(e.target.value)}
+                      placeholder="Kullanıcı adınız"
+                      autoComplete="username"
+                      className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
+                    Şifre
+                  </label>
+                  <div className="relative group">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      maxLength={8}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                      className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm tracking-widest text-white placeholder:tracking-normal placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#6f6862] hover:text-[#e5a962] transition"
+                      aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  {pinError && (
+                    <motion.p
+                      initial={{ opacity: 0, x: -6 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className="text-xs text-red-400 font-medium mt-1 inline-flex items-center gap-1.5"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      Hatalı kullanıcı adı veya şifre. Lütfen tekrar deneyin.
+                    </motion.p>
+                  )}
+                </div>
+
+                {/* Math captcha */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
+                      Güvenlik Doğrulaması
+                    </label>
+                    <span className="text-[10px] text-[#6f6862]">Robot değilim</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <div className="shrink-0 px-4 py-2.5 rounded-xl bg-[#e5a962]/10 border border-[#e5a962]/30 text-[#e5a962] font-bold text-sm tabular-nums select-none">
+                      {mathNum1} + {mathNum2} = ?
+                    </div>
+                    <input
+                      type="number"
+                      value={mathAnswer}
+                      onChange={(e) => setMathAnswer(e.target.value)}
+                      placeholder="Sonuç"
+                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                      required
+                    />
+                  </div>
+                  {mathError && <p className="text-xs text-red-400 font-medium mt-1">Matematik işlemi hatalı!</p>}
+                </div>
+
+                <div className="flex gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#c8c0b6] text-sm font-semibold transition"
+                  >
+                    İptal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="flex-[1.4] py-3 rounded-xl bg-gradient-to-r from-[#e5a962] to-[#c98f4b] hover:from-[#f0b877] hover:to-[#d69a55] disabled:opacity-70 disabled:cursor-not-allowed text-[#0c0c0e] font-bold text-sm shadow-[0_10px_30px_rgba(229,169,98,0.25)] transition inline-flex items-center justify-center gap-2"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Giriş yapılıyor…
+                      </>
+                    ) : (
+                      <>
+                        Giriş Yap
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-7 pt-5 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-[#6f6862]">
+                <a href="/kvkk" className="hover:text-[#e5a962] transition">KVKK</a>
+                <a href="/gizlilik-politikasi" className="hover:text-[#e5a962] transition">Gizlilik</a>
+                <a href="/cerez-politikasi" className="hover:text-[#e5a962] transition">Çerez Politikası</a>
+                <span className="text-[#4f4a45]">·</span>
+                <span>Polimersoft</span>
+              </div>
             </div>
-          </form>
-        </motion.div>
+          </motion.div>
+        </div>
       </div>
     );
   }
