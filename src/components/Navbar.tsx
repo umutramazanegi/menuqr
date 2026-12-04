@@ -1,6 +1,7 @@
 import React from 'react';
 import { Language, RestaurantSettings } from '../types';
 import { Globe, Shield, Bell, Sparkles } from 'lucide-react';
+import { menuUI } from '../i18n/menu';
 
 interface NavbarProps {
   settings: RestaurantSettings;
@@ -21,6 +22,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenWaiterCall,
   pendingCallsCount,
 }) => {
+  const t = menuUI[lang];
   return (
     <header className="sticky top-0 z-40 bg-[#0c0c0e]/90 backdrop-blur-md border-b border-[#24232c] px-4 py-3">
       <div className="max-w-5xl mx-auto flex items-center justify-between">
@@ -46,7 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {settings.name}
             </h1>
             <p className="text-[11px] text-[#9a918a] tracking-widest uppercase">
-              {tableNumber ? `Masa: ${tableNumber}` : 'QR Dijital Menü'}
+              {tableNumber ? `${t.table}: ${tableNumber}` : t.qrMenu}
             </p>
           </div>
         </div>
@@ -57,10 +59,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onOpenWaiterCall}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1e1c24] hover:bg-[#282631] text-[#e5a962] border border-[#e5a962]/30 text-xs font-medium transition active:scale-95 shadow-sm"
-            title="Garson Çağır / Hesap İste"
+            title={t.callWaiter}
           >
             <Bell className="w-3.5 h-3.5 animate-pulse" />
-            <span className="hidden sm:inline">Garson Çağır</span>
+            <span className="hidden sm:inline">{t.callWaiter}</span>
           </button>
 
           {/* Language Switcher */}
@@ -84,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onOpenAdmin}
             className="relative p-2 rounded-full bg-[#18171f] hover:bg-[#25232e] text-[#9a918a] hover:text-[#e5a962] border border-[#2a2832] transition"
-            title="Yönetici Paneli"
+            title={t.adminTitle}
           >
             <Shield className="w-4 h-4" />
             {pendingCallsCount > 0 && (

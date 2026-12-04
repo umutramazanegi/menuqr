@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Category, MenuItem, Language } from '../types';
 import { Search, Volume2, Sparkles, X, ChevronLeft, Check, Flame, Award, Heart } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { menuUI } from '../i18n/menu';
 
 interface MenuViewProps {
   categories: Category[];
@@ -18,6 +19,7 @@ export const MenuView: React.FC<MenuViewProps> = ({
   initialCategoryId,
   onOpenItemDetail,
 }) => {
+  const t = menuUI[lang];
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(initialCategoryId || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [speakingItemId, setSpeakingItemId] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export const MenuView: React.FC<MenuViewProps> = ({
                 : 'bg-[#18171f] text-[#a8a098] hover:text-white border border-[#282633]'
             }`}
           >
-            Tüm Kategoriler
+            {t.allCategories}
           </button>
           {activeCategories.map((cat) => {
             const isSelected = selectedCategoryId === cat.id && !searchQuery;
@@ -187,9 +189,9 @@ export const MenuView: React.FC<MenuViewProps> = ({
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold font-cinzel text-[#f5e6d3] tracking-wider">
-              Kategoriler
+              {t.categories}
             </h2>
-            <span className="text-xs text-[#8c847d]">{activeCategories.length} Kategori</span>
+            <span className="text-xs text-[#8c847d]">{t.categoryCount(activeCategories.length)}</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4">
@@ -263,21 +265,21 @@ export const MenuView: React.FC<MenuViewProps> = ({
             ) : (
               <div>
                 <h2 className="text-base font-bold text-[#f5e6d3]">
-                  Arama Sonuçları: "{searchQuery}"
+                  {lang==="EN"?"Search Results":lang==="KU"?"Encamên Lêgerînê":"Arama Sonuçları"}: "{searchQuery}"
                 </h2>
-                <p className="text-xs text-[#8c847d]">{displayedItems.length} ürün bulundu</p>
+                <p className="text-xs text-[#8c847d]">{lang==="EN"?displayedItems.length+" items found":lang==="KU"?displayedItems.length+" berhem hatin dîtin":displayedItems.length+" ürün bulundu"}</p>
               </div>
             )}
 
             <span className="text-xs font-semibold text-[#e5a962] bg-[#1d1b24] px-2.5 py-1 rounded-full border border-[#e5a962]/20">
-              {displayedItems.length} Ürün
+              {displayedItems.length} {lang==="EN"?"Items":lang==="KU"?"Berhem":"Ürün"}
             </span>
           </div>
 
           {/* Product Items Grid */}
           {displayedItems.length === 0 ? (
             <div className="p-12 text-center bg-[#131219] rounded-2xl border border-[#24222f] space-y-2">
-              <p className="text-sm text-[#9a918a]">Bu kategoride henüz ürün bulunmuyor.</p>
+              <p className="text-sm text-[#9a918a]">{lang==="EN"?"No items in this category yet.":lang==="KU"?"Di vê kategoriyê de hîn berhem tune.":"Bu kategoride henüz ürün bulunmuyor."}</p>
               <button
                 onClick={() => {
                   setSelectedCategoryId(null);
@@ -285,7 +287,7 @@ export const MenuView: React.FC<MenuViewProps> = ({
                 }}
                 className="text-xs text-[#e5a962] hover:underline"
               >
-                Tüm kategorilere dön
+                {lang==="EN"?"Back to all categories":lang==="KU"?"Vegere hemû kategoriyan":"Tüm kategorilere dön"}
               </button>
             </div>
           ) : (

@@ -1,19 +1,23 @@
 import React from 'react';
 import { Home, BookOpen, Scroll, MapPin } from 'lucide-react';
+import { Language } from '../types';
+import { menuUI } from '../i18n/menu';
 
 export type TabType = 'home' | 'menu' | 'story' | 'contact';
 
 interface BottomNavProps {
   activeTab: TabType;
   onChangeTab: (tab: TabType) => void;
+  lang?: Language;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onChangeTab, lang = 'TR' }) => {
+  const t = menuUI[lang];
   const tabs = [
-    { id: 'home' as TabType, label: 'Anasayfa', icon: Home },
-    { id: 'menu' as TabType, label: 'Menü', icon: BookOpen },
-    { id: 'story' as TabType, label: 'Hikaye', icon: Scroll },
-    { id: 'contact' as TabType, label: 'İletişim', icon: MapPin },
+    { id: 'home' as TabType, label: t.home, icon: Home },
+    { id: 'menu' as TabType, label: t.menu, icon: BookOpen },
+    { id: 'story' as TabType, label: t.story, icon: Scroll },
+    { id: 'contact' as TabType, label: t.contact, icon: MapPin },
   ];
 
   return (

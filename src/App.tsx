@@ -11,6 +11,7 @@ import { WaiterCallModal } from './components/WaiterCallModal';
 import { LandingView } from './components/LandingView';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { CookieConsent } from './components/CookieConsent';
+import { HeroSlider } from './components/HeroSlider';
 import { LegalView } from './components/LegalView';
 import { LegalFooter } from './components/LegalFooter';
 import { SiteLang, slugFromPath } from './i18n/site';
@@ -322,13 +323,18 @@ export function App() {
         )}
 
         {activeTab === 'menu' && (
-          <MenuView
-            categories={categories}
-            items={items}
-            lang={selectedLang}
-            initialCategoryId={selectedCategoryForMenu}
-            onOpenItemDetail={(item) => setSelectedDetailItem(item)}
-          />
+          <>
+            <div className="mb-4 rounded-2xl overflow-hidden border border-[#2c2a36] shadow-lg">
+              <HeroSlider settings={settings} categories={categories} heightClass="h-36 sm:h-52" />
+            </div>
+            <MenuView
+              categories={categories}
+              items={items}
+              lang={selectedLang}
+              initialCategoryId={selectedCategoryForMenu}
+              onOpenItemDetail={(item) => setSelectedDetailItem(item)}
+            />
+          </>
         )}
 
         {activeTab === 'story' && (
@@ -356,7 +362,7 @@ export function App() {
       </main>
 
       {/* Bottom Tab Navigation */}
-      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} lang={selectedLang} />
 
       {/* Modals */}
       <ProductDetailModal

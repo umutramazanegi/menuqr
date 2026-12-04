@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Language, RestaurantSettings } from '../types';
 import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode, Send, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
+import { menuUI } from '../i18n/menu';
 
 interface ContactViewProps {
   settings: RestaurantSettings;
@@ -9,6 +10,7 @@ interface ContactViewProps {
 }
 
 export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
+  const t = menuUI[lang];
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [formName, setFormName] = useState('');
@@ -16,6 +18,18 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const [formKvkk, setFormKvkk] = useState(false);
   const [formError, setFormError] = useState('');
   const [formSent, setFormSent] = useState(false);
+
+  // Google Maps: kullanıcı link girdiyse onu, yoksa açık adresten otomatik oluştur
+  const hasLocation = !!(settings.googleMapsUrl || settings.address);
+  const mapEmbedSrc = settings.googleMapsUrl && /output=embed/.test(settings.googleMapsUrl)
+    ? settings.googleMapsUrl
+    : settings.address
+      ? `https://www.google.com/maps?q=${encodeURIComponent(settings.address)}&output=embed`
+      : settings.googleMapsUrl
+        ? settings.googleMapsUrl
+        : '';
+  const mapLink = settings.googleMapsUrl
+    || (settings.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.address)}` : 'https://maps.google.com');
 
   const handleContactSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,15 +140,29 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
           </div>
         </div>
 
+        {hasLocation && (
+          <div className="rounded-xl overflow-hidden border border-[#2c2a38]">
+            <iframe
+              title="Google Maps"
+              src={mapEmbedSrc}
+              className="w-full h-56 sm:h-64"
+              style={{ border: 0 }}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
+          </div>
+        )}
+
         <div className="pt-2">
           <a
-            href={settings.googleMapsUrl || 'https://maps.google.com'}
+            href={mapLink}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#d4944d] to-[#c58940] hover:from-[#e5a962] hover:to-[#d4944d] text-[#0c0c0e] font-bold text-sm tracking-wide shadow-md transition"
           >
             <Navigation className="w-4 h-4" />
-            <span>Yol Tarifi Al (Google Maps)</span>
+            <span>{t.directions}</span>
           </a>
         </div>
       </div>

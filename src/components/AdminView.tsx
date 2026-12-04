@@ -73,6 +73,60 @@ const WhatsAppIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+// İçerik önerileri (Hoşgeldin sloganı, atmosferik alıntı, çalışma saatleri)
+const SLOGAN_SUGGESTIONS = [
+  'Hoş Geldiniz',
+  'Hoşgeldiniz',
+  'Lezzetin Adresi',
+  'Afiyet Olsun',
+  'Sıcak Bir Karşılama',
+  'Damak Tadınızın Buluşma Noktası',
+  'Her Lokmada Mutluluk',
+  'Geleneksel Lezzetler',
+];
+const QUOTE_SUGGESTIONS = [
+  'Her lokmada bir hikâye, her tabakta bir anı.',
+  'Lezzet, sevgiyle hazırlanır.',
+  'Sizi evinizde hissettiren sıcaklık.',
+  'Geleneğin kokusu, bugünün sofrası.',
+  'En güzel sohbetler, en taze lezzetlerle başlar.',
+  'Bir fincan çay, bin bir sohbet.',
+];
+const HOURS_SUGGESTIONS = [
+  '09:00 - 23:00',
+  '10:00 - 22:00',
+  '08:00 - 00:00',
+  '11:00 - 23:00',
+  '07:00 - 22:00',
+  '09:00 - 02:00',
+  '24 Saat Açık',
+];
+
+const SuggestChips: React.FC<{ items: string[]; current: string; onPick: (v: string) => void; label?: string }> = ({ items, current, onPick, label }) => (
+  <div className="mt-1.5">
+    {label && <span className="text-[10px] text-[#8c847d] block mb-1">{label}</span>}
+    <div className="flex flex-wrap gap-1.5">
+      {items.map((s) => {
+        const active = current === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => onPick(s)}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+              active
+                ? 'bg-[#e5a962]/20 border-[#e5a962]/50 text-[#f5c278]'
+                : 'bg-[#1d1b26] border-[#2e2c3d] text-[#a8a098] hover:text-white hover:border-[#4a4560]'
+            }`}
+          >
+            {s}
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
+
 export const AdminView: React.FC<AdminViewProps> = ({
   settings,
   categories,
@@ -1488,10 +1542,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div>
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hoş Geldiniz Sloganı</label>
                   <input type="text" value={settingsForm.slogan} onChange={(e) => setSettingsForm({ ...settingsForm, slogan: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                  <SuggestChips label="Öneriler (tıkla → otomatik doldur)" items={SLOGAN_SUGGESTIONS} current={settingsForm.slogan} onPick={(v) => setSettingsForm({ ...settingsForm, slogan: v })} />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Atmosferik Alıntı / Karşılama Sözü</label>
                   <textarea rows={2} value={settingsForm.quote} onChange={(e) => setSettingsForm({ ...settingsForm, quote: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                  <SuggestChips label="Öneriler (tıkla → otomatik doldur)" items={QUOTE_SUGGESTIONS} current={settingsForm.quote} onPick={(v) => setSettingsForm({ ...settingsForm, quote: v })} />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Telefon Numarası</label>
@@ -1508,10 +1564,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 <div>
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hafta İçi Çalışma Saatleri</label>
                   <input type="text" value={settingsForm.hoursWeekday} onChange={(e) => setSettingsForm({ ...settingsForm, hoursWeekday: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                  <SuggestChips label="Öneriler" items={HOURS_SUGGESTIONS} current={settingsForm.hoursWeekday} onPick={(v) => setSettingsForm({ ...settingsForm, hoursWeekday: v })} />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Hafta Sonu Çalışma Saatleri</label>
                   <input type="text" value={settingsForm.hoursWeekend} onChange={(e) => setSettingsForm({ ...settingsForm, hoursWeekend: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]" />
+                  <SuggestChips label="Öneriler" items={HOURS_SUGGESTIONS} current={settingsForm.hoursWeekend} onPick={(v) => setSettingsForm({ ...settingsForm, hoursWeekend: v })} />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-[#8c847d] uppercase block mb-1">Instagram Adresi</label>
