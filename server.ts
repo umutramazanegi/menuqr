@@ -664,6 +664,16 @@ async function startServer() {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
+      // API ve eksik statik dosyalar için HTML döndürme (önbellekteki eski
+      // index.html'in var olmayan JS/CSS istemesi boş sayfaya yol açmasın)
+      if (req.path.startsWith('/api/')) {
+        return res.status(404).json({ error: 'API route not found' });
+      }
+      if (req.path.startsWith('/assets/') || req.path.startsWith('/static/') || /\.[a-z0-9]+$/i.test(req.path)) {
+        return res.status(404).send('Not found');
+      }
+      // index.html önbelleğe alınmasın ki yeni sürümler anında görünsün
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
