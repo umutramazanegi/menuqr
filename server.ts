@@ -559,6 +559,7 @@ async function startServer() {
   });
 
   // Süper admin: WhatsApp / site ayarları
+  const LEGAL_KEYS = ['kvkk_text', 'cookie_policy_text', 'privacy_policy_text', 'terms_text'];
   app.get('/api/super-admin/site-settings', (req, res) => {
     if (!requireSuper(req, res)) return;
     try {
@@ -566,6 +567,10 @@ async function startServer() {
         whatsapp_number: db.getSiteSetting('whatsapp_number') || '',
         whatsapp_message: db.getSiteSetting('whatsapp_message') || '',
         whatsapp_enabled: db.getSiteSetting('whatsapp_enabled') === '1',
+        kvkk_text: db.getSiteSetting('kvkk_text') || '',
+        cookie_policy_text: db.getSiteSetting('cookie_policy_text') || '',
+        privacy_policy_text: db.getSiteSetting('privacy_policy_text') || '',
+        terms_text: db.getSiteSetting('terms_text') || '',
         resolved: db.getWhatsappConfig(),
       });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
@@ -585,8 +590,27 @@ async function startServer() {
       if (b.whatsapp_enabled !== undefined) {
         db.setSiteSetting('whatsapp_enabled', b.whatsapp_enabled ? '1' : '0');
       }
+      for (const key of LEGAL_KEYS) {
+        if (b[key] !== undefined) {
+          db.setSiteSetting(key, String(b[key]).slice(0, 100000));
+        }
+      }
       res.json({ ok: true, resolved: db.getWhatsappConfig() });
     } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  // Herkese açık yasal metin içerikleri (süper admin boş bıraktıysa istemci varsayılanı gösterir)
+  app.get('/api/legal', (_req, res) => {
+    try {
+      res.json({
+        texts: {
+          kvkk_text: db.getSiteSetting('kvkk_text') || '',
+          cookie_policy_text: db.getSiteSetting('cookie_policy_text') || '',
+          privacy_policy_text: db.getSiteSetting('privacy_policy_text') || '',
+          terms_text: db.getSiteSetting('terms_text') || '',
+        },
+      });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
   app.get('/api/super-admin/users', (req, res) => {

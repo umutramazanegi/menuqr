@@ -21,6 +21,9 @@
   button{margin-top:16px;width:100%;background:var(--gold);border:none;color:#1a1206;font-weight:800;padding:13px;border-radius:12px;font-size:15px;cursor:pointer}
   button:hover{background:#d4944d}
   .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none}
+  .consent{display:flex;align-items:flex-start;gap:9px;margin-top:16px;font-size:12.5px;line-height:1.5;color:var(--muted);text-transform:none;letter-spacing:normal;font-weight:400;cursor:pointer}
+  .consent input{width:17px;height:17px;margin-top:1px;accent-color:var(--gold);flex-shrink:0}
+  .consent a{color:var(--gold);text-decoration:underline}
   .ok{color:#86efac;font-size:13px;margin-top:10px;display:none;line-height:1.5}
   .ok a{color:#fcd34d}
   a.top{display:inline-block;margin-top:14px;color:var(--muted);font-size:12px;text-decoration:none}
@@ -38,6 +41,10 @@
       <div class="field"><label>Kullanıcı adı *</label><input id="username" required /></div>
       <div class="field"><label>Şifre (PIN) *</label><input id="pin" type="password" required minlength="4" placeholder="En az 4 karakter" /></div>
     </div>
+    <label class="consent">
+      <input type="checkbox" id="kvkk" required />
+      <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, onaylıyorum. <span style="color:#ef4444">*</span></span>
+    </label>
     <button type="submit" id="btn">7 Gün Ücretsiz Başla</button>
     <div id="err" class="err"></div>
     <div id="ok" class="ok"></div>
@@ -50,6 +57,7 @@
   f.addEventListener('submit',function(ev){
     ev.preventDefault();
     var err=document.getElementById('err'),ok=document.getElementById('ok');err.style.display='none';ok.style.display='none';
+    if(!document.getElementById('kvkk').checked){err.textContent='Devam etmek için KVKK Aydınlatma Metni onayı gereklidir.';err.style.display='block';return}
     var btn=document.getElementById('btn');btn.disabled=true;btn.textContent='Oluşturuluyor…';
     var body={institutionName:document.getElementById('inst').value.trim(),name:document.getElementById('name').value.trim(),
       email:document.getElementById('email').value.trim(),username:document.getElementById('username').value.trim(),pin:document.getElementById('pin').value};

@@ -1,8 +1,18 @@
 import React from 'react';
 import { ChefHat, QrCode, Smartphone, BarChart3, Database, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image, Clock, Users } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
+import { SiteLang, SITE_LANGS, siteUI } from '../i18n/site';
+import { LegalFooter } from './LegalFooter';
 
-export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin }) => {
+interface LandingProps {
+  onOpenAdmin: () => void;
+  lang: SiteLang;
+  onSelectLang: (lang: SiteLang) => void;
+}
+
+export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelectLang }) => {
+  const ui = siteUI[lang];
+  const rtl = lang === 'AR';
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 1000], [0, 200]);
   const y2 = useTransform(scrollY, [0, 1000], [0, -200]);
@@ -27,10 +37,10 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
               </div>
               <div className="leading-tight"><span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">Polimersoft</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[#e5a962] font-semibold">Yeni Nesil QR Menü</span></div>
             </div>
-            <div className="flex items-center gap-4">
-              <button onClick={onOpenAdmin} className="group relative px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition-all border border-white/10 overflow-hidden">
+            <div className="flex items-center gap-3">
+              <button onClick={onOpenAdmin} className="group relative px-4 sm:px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition-all border border-white/10 overflow-hidden">
                 <span className="relative z-10 flex items-center gap-2">
-                  Yönetici Girişi
+                  {ui.nav.login}
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </span>
                 <div className="absolute inset-0 bg-gradient-to-r from-[#e5a962]/20 to-transparent translate-x-[-100%] group-hover:translate-x-0 transition-transform duration-500" />
@@ -38,6 +48,22 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
             </div>
           </div>
         </nav>
+
+        {/* Floating language switcher (top-right) */}
+        <div className="fixed top-[76px] right-4 z-50">
+          <div dir="ltr" className="flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#0b0b0f]/80 backdrop-blur-xl p-1 shadow-lg">
+            {SITE_LANGS.map((l) => (
+              <button
+                key={l.code}
+                onClick={() => onSelectLang(l.code)}
+                title={l.label}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition ${lang === l.code ? 'bg-[#e5a962] text-[#08080b]' : 'text-white/60 hover:text-white hover:bg-white/10'}`}
+              >
+                {l.code}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* Hero Section */}
         <main className="max-w-7xl mx-auto px-6 pt-32 lg:pt-40 pb-20 lg:pb-32">
@@ -261,8 +287,11 @@ export const LandingView: React.FC<{ onOpenAdmin: () => void }> = ({ onOpenAdmin
               <span className="font-cinzel font-bold text-white tracking-widest">Polimersoft</span>
             </div>
             <p className="text-sm text-[#8c847d]">
-              &copy; 2026 Polimersoft. Tüm hakları saklıdır.
+              &copy; 2026 Polimersoft. {ui.footer.rights}
             </p>
+          </div>
+          <div className="max-w-7xl mx-auto px-6">
+            <LegalFooter lang={lang} />
           </div>
         </footer>
       </div>

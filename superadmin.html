@@ -104,7 +104,7 @@
       <div class="tab active" data-tab="inst">Kurumlar</div>
       <div class="tab" data-tab="users">Kullanıcılar</div>
       <div class="tab" data-tab="requests">Lisans Talepleri <span id="reqBadge" class="pill" style="display:none"></span></div>
-      <div class="tab" data-tab="settings">Site Ayarları</div>
+      <div class="tab" data-tab="settings">Site &amp; Vitrin Ayarları</div>
     </div>
 
     <!-- Kurumlar -->
@@ -185,6 +185,41 @@
           </div>
           <div class="field full">
             <div id="waPreview" class="muted" style="font-size:12px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Yasal Metinler -->
+      <div class="card" style="margin-top:16px">
+        <div class="toolbar">
+          <div class="title">Yasal Metinler (KVKK &amp; Politikalar)</div>
+          <button class="btn primary small" id="saveLegalBtn">Yasal Metinleri Kaydet</button>
+        </div>
+        <div class="formgrid" style="padding:16px">
+          <div class="field full" style="grid-column:1/-1;display:block">
+            <p class="muted" style="font-size:12px;margin:0 0 10px">
+              Boş bıraktığınız alanlarda sistemin hazır <strong>Polimersoft</strong> şablon metinleri (5 dilde) gösterilir.
+              Kendi metninizi girerseniz, dil seçiminden bağımsız olarak bu metin gösterilir.
+            </p>
+          </div>
+          <div class="field full">
+            <label>KVKK Aydınlatma Metni</label>
+            <textarea id="legal_kvkk" rows="7" placeholder="Boş bırakırsanız varsayılan Polimersoft KVKK metni gösterilir."></textarea>
+          </div>
+          <div class="field full">
+            <label>Çerez (Cookie) Politikası</label>
+            <textarea id="legal_cookie" rows="7" placeholder="Boş bırakırsanız varsayılan Polimersoft çerez politikası gösterilir."></textarea>
+          </div>
+          <div class="field full">
+            <label>Gizlilik Politikası</label>
+            <textarea id="legal_privacy" rows="7" placeholder="Boş bırakırsanız varsayılan Polimersoft gizlilik politikası gösterilir."></textarea>
+          </div>
+          <div class="field full">
+            <label>Kullanım Koşulları</label>
+            <textarea id="legal_terms" rows="7" placeholder="Boş bırakırsanız varsayılan Polimersoft kullanım koşulları gösterilir."></textarea>
+          </div>
+          <div class="field full">
+            <div id="legalStatus" class="muted" style="font-size:12px"></div>
           </div>
         </div>
       </div>
@@ -576,11 +611,24 @@
       document.getElementById('wa_number').value=d.whatsapp_number||'';
       document.getElementById('wa_message').value=d.whatsapp_message||'';
       document.getElementById('wa_enabled').checked=!!d.whatsapp_enabled;
+      document.getElementById('legal_kvkk').value=d.kvkk_text||'';
+      document.getElementById('legal_cookie').value=d.cookie_policy_text||'';
+      document.getElementById('legal_privacy').value=d.privacy_policy_text||'';
+      document.getElementById('legal_terms').value=d.terms_text||'';
+      legalStatus();
       waPreview();
     }).catch(function(e){toast('Ayarlar yüklenemedi: '+e.message,'err')});
   }
+  function legalStatus(){
+    var ids=[['legal_kvkk','KVKK'],['legal_cookie','Çerez'],['legal_privacy','Gizlilik'],['legal_terms','Koşullar']];
+    var filled=ids.filter(function(x){return (document.getElementById(x[0]).value||'').trim().length>0}).map(function(x){return x[1]});
+    document.getElementById('legalStatus').textContent = filled.length
+      ? ('Özel metin girildi: '+filled.join(', ')+'. Diğerleri varsayılan şablondan gelir.')
+      : 'Tümü boş — varsayılan Polimersoft şablonları (5 dilde) gösteriliyor.';
+  }
   ['wa_number','wa_message'].forEach(function(id){document.getElementById(id).addEventListener('input',waPreview)});
   document.getElementById('wa_enabled').addEventListener('change',waPreview);
+  ['legal_kvkk','legal_cookie','legal_privacy','legal_terms'].forEach(function(id){document.getElementById(id).addEventListener('input',legalStatus)});
   document.getElementById('saveSettingsBtn').addEventListener('click',function(){
     var body={
       whatsapp_number:document.getElementById('wa_number').value,
@@ -592,6 +640,17 @@
         document.getElementById('wa_number').value=d.resolved.number||document.getElementById('wa_number').value;
         toast('WhatsApp ayarları kaydedildi','ok');waPreview();
       }).catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+  document.getElementById('saveLegalBtn').addEventListener('click',function(){
+    var body={
+      kvkk_text:document.getElementById('legal_kvkk').value,
+      cookie_policy_text:document.getElementById('legal_cookie').value,
+      privacy_policy_text:document.getElementById('legal_privacy').value,
+      terms_text:document.getElementById('legal_terms').value
+    };
+    api('/api/super-admin/site-settings',{method:'POST',body:JSON.stringify(body)})
+      .then(function(){toast('Yasal metinler kaydedildi','ok');legalStatus();})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
   });
 
   // Modal helpers

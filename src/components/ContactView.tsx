@@ -182,6 +182,17 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
           )}
         </button>
       </div>
+
+      {/* KVKK / Gizlilik bilgilendirmesi */}
+      <div className="pt-2 text-center">
+        <p className="text-[11px] leading-relaxed text-[#7d766f]">
+          İletişim ve kişisel verileriniz hakkında bilgi almak için{' '}
+          <a href="/kvkk" className="text-[#e5a962] underline hover:text-[#f5c278]">KVKK Aydınlatma Metni</a>
+          {' '}ve{' '}
+          <a href="/gizlilik-politikasi" className="text-[#e5a962] underline hover:text-[#f5c278]">Gizlilik Politikası</a>
+          {' '}sayfalarımızı inceleyebilirsiniz.
+        </p>
+      </div>
     </div>
   );
 };

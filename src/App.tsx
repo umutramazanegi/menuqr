@@ -10,13 +10,34 @@ import { AdminView } from './components/AdminView';
 import { WaiterCallModal } from './components/WaiterCallModal';
 import { LandingView } from './components/LandingView';
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { CookieConsent } from './components/CookieConsent';
+import { LegalView } from './components/LegalView';
+import { LegalFooter } from './components/LegalFooter';
+import { SiteLang, slugFromPath } from './i18n/site';
 import { Loader2 } from 'lucide-react';
+
+const SITE_LANG_KEY = 'polimersoft_lang';
+function readSiteLang(): SiteLang {
+  try {
+    const v = localStorage.getItem(SITE_LANG_KEY);
+    if (v === 'TR' || v === 'EN' || v === 'AR' || v === 'DE' || v === 'RU') return v;
+  } catch { /* ignore */ }
+  return 'TR';
+}
 
 export function App() {
   const urlU = new URLSearchParams(window.location.search).get('u');
   const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true';
-  const isLandingPage = !urlU;
+  const legalSlug = slugFromPath(window.location.pathname);
+  const isLandingPage = !urlU && !legalSlug;
   const u = urlU || 'admin-1';
+
+  const [siteLang, setSiteLang] = useState<SiteLang>(readSiteLang);
+  const handleSelectSiteLang = (l: SiteLang) => {
+    setSiteLang(l);
+    try { localStorage.setItem(SITE_LANG_KEY, l); } catch { /* ignore */ }
+  };
+
   // State — yeni kurumlar tamamen boş başlar (varsayılan ürün/kategori yok)
   const emptySettings: RestaurantSettings = {
     name: '', slogan: '', quote: '', logo: '', heroImage: '', storyImage: '',
@@ -234,6 +255,21 @@ export function App() {
 
   const pendingCallsCount = waiterCalls.filter((c) => c.status === 'pending').length;
 
+  // Yasal metin sayfaları (tam sayfa)
+  if (legalSlug) {
+    return (
+      <>
+        <LegalView
+          slug={legalSlug}
+          lang={siteLang}
+          onBack={() => { window.location.href = '/'; }}
+          onSelectLang={handleSelectSiteLang}
+        />
+        <CookieConsent lang={siteLang} />
+      </>
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#0c0c0e] flex flex-col items-center justify-center text-[#f5e6d3] space-y-4">
@@ -248,7 +284,7 @@ export function App() {
   return (
     <>
       {isLandingPage ? (
-        <LandingView onOpenAdmin={() => setIsAdminOpen(true)} />
+        <LandingView onOpenAdmin={() => setIsAdminOpen(true)} lang={siteLang} onSelectLang={handleSelectSiteLang} />
       ) : (
         <div className="min-h-screen bg-[#0c0c0e] text-[#f3f3f6] flex flex-col selection:bg-[#e5a962]/30 selection:text-[#f5c278]">
       {/* Top Navbar */}
@@ -313,8 +349,9 @@ export function App() {
         {/* Footer */}
         <div className="mt-12 text-center pb-6">
           <p className="text-[10px] tracking-widest text-[#8c847d] uppercase font-semibold opacity-60">
-            &copy; {new Date().getFullYear()} PolimerSoft. Tüm hakları saklıdır.
+            &copy; {new Date().getFullYear()} Polimersoft. Tüm hakları saklıdır.
           </p>
+          <LegalFooter lang={siteLang} compact />
         </div>
       </main>
 
@@ -366,6 +403,9 @@ export function App() {
           }}
         />
       )}
+
+      {/* Çerez onay banner'ı (tüm sitede) */}
+      <CookieConsent lang={siteLang} />
     </>
   );
 }
