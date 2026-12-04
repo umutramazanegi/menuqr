@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Language, RestaurantSettings } from '../types';
-import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode, Send, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface ContactViewProps {
@@ -11,6 +11,32 @@ interface ContactViewProps {
 export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const [copied, setCopied] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [formName, setFormName] = useState('');
+  const [formMessage, setFormMessage] = useState('');
+  const [formKvkk, setFormKvkk] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [formSent, setFormSent] = useState(false);
+
+  const handleContactSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!formKvkk) {
+      setFormError("Devam etmek için KVKK Aydınlatma Metni onayı gereklidir.");
+      return;
+    }
+    if (!formMessage.trim()) {
+      setFormError('Lütfen mesajınızı yazın.');
+      return;
+    }
+    const to = settings.email || '';
+    const subject = encodeURIComponent(`İletişim Formu - ${settings.name || 'QR Menü'}`);
+    const body = encodeURIComponent(`Ad: ${formName || '-'}\n\nMesaj:\n${formMessage}`);
+    window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
+    setFormSent(true);
+    setFormName('');
+    setFormMessage('');
+    setFormKvkk(false);
+  };
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -181,6 +207,51 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
             </>
           )}
         </button>
+      </div>
+
+      {/* İletişim Formu (KVKK onaylı) */}
+      <div className="rounded-2xl bg-[#15141c] border border-[#272533] p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <Send className="w-4 h-4 text-[#e5a962]" />
+          <h3 className="text-sm font-bold text-[#f5e6d3]">Bize Mesaj Gönderin</h3>
+        </div>
+        <form onSubmit={handleContactSubmit} className="space-y-3">
+          <input
+            type="text"
+            value={formName}
+            onChange={(e) => setFormName(e.target.value)}
+            placeholder="Adınız (opsiyonel)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+          />
+          <textarea
+            rows={3}
+            value={formMessage}
+            onChange={(e) => setFormMessage(e.target.value)}
+            placeholder="Mesajınız *"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+          />
+          <label className="flex items-start gap-2 text-[11px] leading-relaxed text-[#9a938c] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formKvkk}
+              onChange={(e) => setFormKvkk(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#e5a962] shrink-0"
+            />
+            <span>
+              <a href="/kvkk" target="_blank" rel="noreferrer" className="text-[#e5a962] underline">KVKK Aydınlatma Metni</a>
+              'ni okudum, onaylıyorum. <span className="text-red-400">*</span>
+            </span>
+          </label>
+          {formError && <p className="text-[11px] text-red-400">{formError}</p>}
+          {formSent && <p className="text-[11px] text-green-400 inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Talebiniz e-posta uygulamanıza aktarıldı.</p>}
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs transition"
+          >
+            <Send className="w-3.5 h-3.5" />
+            Gönder
+          </button>
+        </form>
       </div>
 
       {/* KVKK / Gizlilik bilgilendirmesi */}
