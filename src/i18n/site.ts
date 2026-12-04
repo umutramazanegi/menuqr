@@ -65,6 +65,25 @@ export interface SiteUIStrings {
     ctaCardTitle: string;
     ctaCardDesc: string;
     ctaCardButton: string;
+    preFooter: {
+      badge: string;
+      title: string;
+      highlight: string;
+      desc: string;
+      primary: string;
+      secondary: string;
+      stats: { value: string; label: string }[];
+    };
+    siteFooter: {
+      about: string;
+      product: string;
+      features: string;
+      register: string;
+      admin: string;
+      legal: string;
+      contact: string;
+      contactNote: string;
+    };
   };
 }
 
@@ -140,6 +159,29 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       ctaCardTitle: '7 Gün Ücretsiz Deneyin',
       ctaCardDesc: 'Kredi kartı yok, kurulum yok. Dakikalar içinde menünüz yayında.',
       ctaCardButton: 'Hemen Başla',
+      preFooter: {
+        badge: 'Polimersoft QR Menü',
+        title: 'Restoranınız için',
+        highlight: 'tek ihtiyacınız',
+        desc: 'Polimersoft; restoran ve cafeler için geliştirilmiş bulut tabanlı bir QR menü ve işletme yönetim platformudur. Menünüzü dakikalar içinde dijitalleştirin; fiyat, masa, QR kod ve garson çağrılarını tek panelden yönetin. Kurulum ve uygulama indirme gerekmez.',
+        primary: '7 Gün Ücretsiz Dene',
+        secondary: 'Yönetici Girişi',
+        stats: [
+          { value: '5 Dil', label: 'Çok dilli menü' },
+          { value: '7 Gün', label: 'Ücretsiz deneme' },
+          { value: 'Tek Panel', label: 'Tüm yönetim' },
+        ],
+      },
+      siteFooter: {
+        about: 'Restoran ve cafeler için yeni nesil QR menü ve işletme yönetim platformu.',
+        product: 'Ürün',
+        features: 'Özellikler',
+        register: 'Ücretsiz Kayıt',
+        admin: 'Yönetici Girişi',
+        legal: 'Yasal',
+        contact: 'İletişim',
+        contactNote: 'Sorularınız için bize ulaşın.',
+      },
     },
   },
   EN: {
@@ -213,6 +255,29 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       ctaCardTitle: 'Try It Free for 7 Days',
       ctaCardDesc: 'No credit card, no setup. Your menu is live in minutes.',
       ctaCardButton: 'Get Started',
+      preFooter: {
+        badge: 'Polimersoft QR Menu',
+        title: 'Everything your restaurant',
+        highlight: 'needs, in one place',
+        desc: 'Polimersoft is a cloud-based QR menu and business management platform built for restaurants and cafés. Digitize your menu in minutes and manage prices, tables, QR codes and waiter calls from a single panel. No installation, no app download.',
+        primary: 'Start 7-Day Free Trial',
+        secondary: 'Admin Login',
+        stats: [
+          { value: '5 Languages', label: 'Multilingual menu' },
+          { value: '7 Days', label: 'Free trial' },
+          { value: 'One Panel', label: 'Full management' },
+        ],
+      },
+      siteFooter: {
+        about: 'Next-generation QR menu and business management platform for restaurants and cafés.',
+        product: 'Product',
+        features: 'Features',
+        register: 'Free Sign Up',
+        admin: 'Admin Login',
+        legal: 'Legal',
+        contact: 'Contact',
+        contactNote: 'Reach out to us with your questions.',
+      },
     },
   },
   DE: {
@@ -286,6 +351,29 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       ctaCardTitle: '7 Tage kostenlos testen',
       ctaCardDesc: 'Keine Kreditkarte, keine Einrichtung. Ihre Speisekarte ist in Minuten online.',
       ctaCardButton: 'Jetzt starten',
+      preFooter: {
+        badge: 'Polimersoft QR-Menü',
+        title: 'Alles, was Ihr Restaurant',
+        highlight: 'braucht — an einem Ort',
+        desc: 'Polimersoft ist eine cloudbasierte QR-Menü- und Betriebsmanagement-Plattform für Restaurants und Cafés. Digitalisieren Sie Ihre Speisekarte in Minuten und verwalten Sie Preise, Tische, QR-Codes und Kellnerrufe in einem Panel. Keine Installation, kein App-Download.',
+        primary: '7 Tage kostenlos testen',
+        secondary: 'Admin-Anmeldung',
+        stats: [
+          { value: '5 Sprachen', label: 'Mehrsprachige Karte' },
+          { value: '7 Tage', label: 'Kostenlos testen' },
+          { value: 'Ein Panel', label: 'Komplette Verwaltung' },
+        ],
+      },
+      siteFooter: {
+        about: 'QR-Menü- und Betriebsmanagement-Plattform der nächsten Generation für Restaurants und Cafés.',
+        product: 'Produkt',
+        features: 'Funktionen',
+        register: 'Kostenlos registrieren',
+        admin: 'Admin-Anmeldung',
+        legal: 'Rechtliches',
+        contact: 'Kontakt',
+        contactNote: 'Kontaktieren Sie uns bei Fragen.',
+      },
     },
   },
   RU: {
@@ -359,6 +447,29 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       ctaCardTitle: 'Попробуйте бесплатно 7 дней',
       ctaCardDesc: 'Без банковской карты и установки. Меню заработает за минуты.',
       ctaCardButton: 'Начать',
+      preFooter: {
+        badge: 'Polimersoft QR-меню',
+        title: 'Всё, что нужно вашему ресторану',
+        highlight: 'в одном месте',
+        desc: 'Polimersoft — облачная платформа QR-меню и управления бизнесом для ресторанов и кафе. Оцифруйте меню за минуты и управляйте ценами, столами, QR-кодами и вызовами официанта из одной панели. Без установки и загрузки приложений.',
+        primary: '7 дней бесплатно',
+        secondary: 'Вход для администратора',
+        stats: [
+          { value: '5 языков', label: 'Многоязычное меню' },
+          { value: '7 дней', label: 'Бесплатный период' },
+          { value: 'Одна панель', label: 'Полное управление' },
+        ],
+      },
+      siteFooter: {
+        about: 'Платформа QR-меню и управления бизнесом нового поколения для ресторанов и кафе.',
+        product: 'Продукт',
+        features: 'Возможности',
+        register: 'Бесплатная регистрация',
+        admin: 'Вход для администратора',
+        legal: 'Правовая информация',
+        contact: 'Контакты',
+        contactNote: 'Свяжитесь с нами по вопросам.',
+      },
     },
   },
   AR: {
@@ -432,6 +543,29 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       ctaCardTitle: 'جرّبه مجانًا لمدة 7 أيام',
       ctaCardDesc: 'بلا بطاقة ائتمان وبلا تثبيت. قائمتك تعمل خلال دقائق.',
       ctaCardButton: 'ابدأ الآن',
+      preFooter: {
+        badge: 'Polimersoft قائمة QR',
+        title: 'كل ما يحتاجه مطعمك',
+        highlight: 'في مكان واحد',
+        desc: 'Polimersoft منصة سحابية لقوائم QR وإدارة الأعمال مصممة للمطاعم والمقاهي. حوّل قائمتك إلى رقمية خلال دقائق وأدر الأسعار والطاولات ورموز QR ونداءات النادل من لوحة واحدة. بلا تثبيت وبلا تحميل تطبيقات.',
+        primary: 'تجربة مجانية 7 أيام',
+        secondary: 'دخول المسؤول',
+        stats: [
+          { value: '5 لغات', label: 'قائمة متعددة اللغات' },
+          { value: '7 أيام', label: 'تجربة مجانية' },
+          { value: 'لوحة واحدة', label: 'إدارة كاملة' },
+        ],
+      },
+      siteFooter: {
+        about: 'منصة قوائم QR وإدارة أعمال من الجيل الجديد للمطاعم والمقاهي.',
+        product: 'المنتج',
+        features: 'الميزات',
+        register: 'تسجيل مجاني',
+        admin: 'دخول المسؤول',
+        legal: 'قانوني',
+        contact: 'اتصال',
+        contactNote: 'تواصل معنا لأي استفسار.',
+      },
     },
   },
 };
