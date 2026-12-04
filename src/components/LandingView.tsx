@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChefHat, QrCode, Smartphone, BarChart3, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image as ImageIcon, Mail, Cookie, Globe } from 'lucide-react';
+import { ChefHat, QrCode, Smartphone, BarChart3, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image as ImageIcon, Mail, Cookie, Globe, Check, MessageCircle } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { SiteLang, SITE_LANGS, siteUI } from '../i18n/site';
 import { openCookieSettings } from './CookieConsent';
@@ -13,7 +13,22 @@ interface LandingProps {
 export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelectLang }) => {
   const ui = siteUI[lang];
   const L = ui.landing;
+  const P = L.pricing;
   const rtl = lang === 'AR';
+  const [waNumber, setWaNumber] = React.useState<string>('');
+  React.useEffect(() => {
+    fetch('/api/whatsapp')
+      .then((r) => r.json())
+      .then((d) => setWaNumber((d?.number || '').replace(/[^\d]/g, '')))
+      .catch(() => {});
+  }, []);
+  const waLink = (plan: string) => {
+    const msg = encodeURIComponent(
+      `${P.contact} — ${plan}`
+    );
+    const num = waNumber || '905000000000';
+    return `https://wa.me/${num}?text=${msg}`;
+  };
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 1000], [0, 200]);
   const y2 = useTransform(scrollY, [0, 1000], [0, -200]);
@@ -251,6 +266,82 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
           </div>
         </section>
 
+        {/* Pricing */}
+        <section id="pricing" className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+          <div className="text-center mb-12 sm:mb-16 space-y-4">
+            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/20 text-[#e5a962] text-[11px] sm:text-xs font-bold tracking-widest uppercase">
+              <CreditCard className="w-3.5 h-3.5" /> {P.badge}
+            </span>
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-cinzel font-bold text-white px-2">
+              {P.title} <span className="text-[#e5a962]">{P.highlight}</span>
+            </h2>
+            <p className="text-[#a19a93] text-base sm:text-lg max-w-2xl mx-auto px-2">{P.subtitle}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+            {P.plans.map((plan, idx) => {
+              const featured = idx === 2; // 3 Aylık öne çıkan
+              return (
+                <div
+                  key={plan.key}
+                  className={`relative flex flex-col rounded-2xl border p-5 transition-all duration-300 ${
+                    featured
+                      ? 'bg-gradient-to-b from-[#211a10] to-[#14110c] border-[#e5a962]/60 shadow-[0_0_40px_rgba(229,169,98,0.18)] lg:-mt-3 lg:mb-3'
+                      : 'bg-[#111017] border-white/10 hover:border-[#e5a962]/40'
+                  }`}
+                >
+                  {featured && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#e5a962] text-[#0b0a08] text-[10px] font-extrabold tracking-wider uppercase whitespace-nowrap shadow">
+                      {P.popular}
+                    </div>
+                  )}
+                  <div className="mb-4">
+                    <h3 className="font-cinzel text-lg font-bold text-[#f5e6d3]">{plan.name}</h3>
+                    <p className="text-[11px] text-[#8c847d] mt-1 min-h-[30px]">{plan.desc}</p>
+                  </div>
+                  <div className="mb-4 flex items-baseline gap-1">
+                    <span className={`font-bold ${plan.key === 'trial' ? 'text-3xl text-emerald-400' : 'text-xl sm:text-2xl text-[#e5a962]'}`}>
+                      {plan.price}
+                    </span>
+                    <span className="text-[11px] text-[#8c847d]">{plan.period}</span>
+                  </div>
+                  <ul className="space-y-2 mb-5 flex-1">
+                    {plan.features.map((f) => (
+                      <li key={f} className="flex items-start gap-1.5 text-[11.5px] text-[#b4ada5] leading-snug">
+                        <Check className="w-3.5 h-3.5 text-[#e5a962] mt-0.5 shrink-0" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {plan.key === 'trial' ? (
+                    <a
+                      href="/kayit"
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500/90 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                    >
+                      {plan.cta}
+                    </a>
+                  ) : (
+                    <a
+                      href={waLink(plan.name)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                        featured
+                          ? 'bg-gradient-to-r from-[#e5a962] to-[#b37a3c] text-[#0b0a08] hover:brightness-110'
+                          : 'bg-[#25D366]/90 hover:bg-[#25D366] text-[#05321a]'
+                      }`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      {plan.cta}
+                    </a>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-center text-[11px] text-[#6f6862] mt-6 max-w-2xl mx-auto">{P.note}</p>
+        </section>
+
         {/* Pre-Footer / Brand Band (Bottom CTA) */}
         <section className="relative z-20 px-4 sm:px-6 pb-16 sm:pb-24">
           <div className="max-w-7xl mx-auto">
@@ -343,6 +434,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                 <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{L.siteFooter.product}</h4>
                 <ul className="space-y-2.5 text-sm">
                   <li><a href="#features" className="text-[#a49d95] hover:text-white transition">{L.siteFooter.features}</a></li>
+                  <li><a href="#pricing" className="text-[#a49d95] hover:text-white transition">{P.badge}</a></li>
                   <li><a href="/kayit" className="text-[#a49d95] hover:text-white transition">{L.siteFooter.register}</a></li>
                   <li><button onClick={onOpenAdmin} className="text-[#a49d95] hover:text-white transition">{L.siteFooter.admin}</button></li>
                 </ul>

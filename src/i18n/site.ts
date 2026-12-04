@@ -84,6 +84,28 @@ export interface SiteUIStrings {
       contact: string;
       contactNote: string;
     };
+    pricing: {
+      badge: string;
+      title: string;
+      highlight: string;
+      subtitle: string;
+      perMonth: string;
+      perPeriod: string;
+      popular: string;
+      free: string;
+      contact: string;
+      features: string;
+      note: string;
+      plans: {
+        key: string;
+        name: string;
+        price: string;
+        period: string;
+        desc: string;
+        features: string[];
+        cta: string;
+      }[];
+    };
   };
 }export const siteUI: Record<SiteLang, SiteUIStrings> = {
   TR: {
@@ -179,6 +201,26 @@ export interface SiteUIStrings {
         legal: 'Yasal',
         contact: 'İletişim',
         contactNote: 'Sorularınız için bize ulaşın.',
+      },
+      pricing: {
+        badge: 'Fiyatlandırma',
+        title: 'Size Uygun',
+        highlight: 'Paketi Seçin',
+        subtitle: 'Gizli ücret yok. İhtiyacınıza göre esnek paketler; satın almak için WhatsApp üzerinden bize ulaşın.',
+        perMonth: '/ay',
+        perPeriod: '/dönem',
+        popular: 'En Popüler',
+        free: 'Ücretsiz',
+        contact: 'WhatsApp ile İletişime Geç',
+        features: 'Neler dahil',
+        note: 'Fiyatlar bilgilendirme amaçlıdır. Güncel fiyat ve kampanyalar için WhatsApp üzerinden iletişime geçin.',
+        plans: [
+          { key: 'trial', name: 'Deneme', price: '0 ₺', period: '7 gün', desc: 'Ürünleri ve paneli keşfedin', features: ['7 gün tam erişim', '500 ürün · 100 kategori', 'Masa & QR kodlar', 'Kredi kartı gerekmez'], cta: 'WhatsApp ile Bilgi Al' },
+          { key: 'monthly', name: 'Aylık', price: 'Bize Sorun', period: '/ay', desc: 'Küçük işletmeler için esnek', features: ['30 gün lisans', '3.000 ürün · 500 kategori', 'Garson & hesap çağrısı', 'Çok dilli menü'], cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'quarterly', name: '3 Aylık', price: 'Bize Sorun', period: '/3 ay', desc: 'En avantajlı başlangıç', features: ['90 gün lisans', '10.000 ürün · 2.000 kategori', 'Öncelikli destek', 'Lisans uzatma talebi'], cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'semi_annual', name: '6 Aylık', price: 'Bize Sorun', period: '/6 ay', desc: 'Büyüyen işletmeler için', features: ['180 gün lisans', '25.000 ürün · 5.000 kategori', 'Öncelikli destek', 'WhatsApp yenileme'], cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'annual', name: 'Yıllık', price: 'Bize Sorun', period: '/yıl', desc: 'En iyi değer, sınırsız', features: ['365 gün lisans', 'Sınırsız ürün & kategori', 'Öncelikli destek', 'Tüm dil desteği'], cta: 'WhatsApp ile İletişime Geç' },
+        ],
       },
     },
   },
@@ -276,6 +318,26 @@ export interface SiteUIStrings {
         contact: 'Contact',
         contactNote: 'Reach out to us with your questions.',
       },
+      pricing: {
+        badge: 'Pricing',
+        title: 'Choose the Plan',
+        highlight: 'That Fits You',
+        subtitle: 'No hidden fees. Flexible packages for every need; contact us on WhatsApp to purchase.',
+        perMonth: '/month',
+        perPeriod: '/period',
+        popular: 'Most Popular',
+        free: 'Free',
+        contact: 'Contact via WhatsApp',
+        features: 'What’s included',
+        note: 'Prices are for information only. Contact us on WhatsApp for current prices and campaigns.',
+        plans: [
+          { key: 'trial', name: 'Trial', price: '0', period: '7 days', desc: 'Explore the panel and products', features: ['Full access for 7 days', '500 items · 100 categories', 'Tables & QR codes', 'No credit card required'], cta: 'Ask on WhatsApp' },
+          { key: 'monthly', name: 'Monthly', price: 'Ask us', period: '/month', desc: 'Flexible for small businesses', features: ['30-day license', '3,000 items · 500 categories', 'Waiter & bill calls', 'Multilingual menu'], cta: 'Contact via WhatsApp' },
+          { key: 'quarterly', name: '3 Months', price: 'Ask us', period: '/3 mo', desc: 'Best value to get started', features: ['90-day license', '10,000 items · 2,000 categories', 'Priority support', 'License renewal request'], cta: 'Contact via WhatsApp' },
+          { key: 'semi_annual', name: '6 Months', price: 'Ask us', period: '/6 mo', desc: 'For growing businesses', features: ['180-day license', '25,000 items · 5,000 categories', 'Priority support', 'WhatsApp renewal'], cta: 'Contact via WhatsApp' },
+          { key: 'annual', name: 'Annual', price: 'Ask us', period: '/year', desc: 'Best value, unlimited', features: ['365-day license', 'Unlimited items & categories', 'Priority support', 'All languages'], cta: 'Contact via WhatsApp' },
+        ],
+      },
     },
   },
   DE: {
@@ -371,6 +433,26 @@ export interface SiteUIStrings {
         legal: 'Rechtliches',
         contact: 'Kontakt',
         contactNote: 'Kontaktieren Sie uns bei Fragen.',
+      },
+      pricing: {
+        badge: 'Preise',
+        title: 'Wählen Sie das',
+        highlight: 'passende Paket',
+        subtitle: 'Keine versteckten Kosten. Flexible Pakete für jeden Bedarf; zum Kauf kontaktieren Sie uns per WhatsApp.',
+        perMonth: '/Monat',
+        perPeriod: '/Zeitraum',
+        popular: 'Am beliebtesten',
+        free: 'Kostenlos',
+        contact: 'Per WhatsApp kontaktieren',
+        features: 'Was ist enthalten',
+        note: 'Preise dienen nur zur Information. Kontaktieren Sie uns per WhatsApp für aktuelle Preise und Aktionen.',
+        plans: [
+          { key: 'trial', name: 'Test', price: '0', period: '7 Tage', desc: 'Panel und Produkte entdecken', features: ['7 Tage Vollzugriff', '500 Artikel · 100 Kategorien', 'Tische & QR-Codes', 'Keine Kreditkarte nötig'], cta: 'Per WhatsApp fragen' },
+          { key: 'monthly', name: 'Monatlich', price: 'Auf Anfrage', period: '/Monat', desc: 'Flexibel für kleine Betriebe', features: ['30-Tage-Lizenz', '3.000 Artikel · 500 Kategorien', 'Kellner- & Rechnungsruf', 'Mehrsprachige Karte'], cta: 'Per WhatsApp kontaktieren' },
+          { key: 'quarterly', name: '3 Monate', price: 'Auf Anfrage', period: '/3 Mon.', desc: 'Bester Einstieg', features: ['90-Tage-Lizenz', '10.000 Artikel · 2.000 Kategorien', 'Priorisierter Support', 'Lizenzverlängerung'], cta: 'Per WhatsApp kontaktieren' },
+          { key: 'semi_annual', name: '6 Monate', price: 'Auf Anfrage', period: '/6 Mon.', desc: 'Für wachsende Betriebe', features: ['180-Tage-Lizenz', '25.000 Artikel · 5.000 Kategorien', 'Priorisierter Support', 'WhatsApp-Verlängerung'], cta: 'Per WhatsApp kontaktieren' },
+          { key: 'annual', name: 'Jährlich', price: 'Auf Anfrage', period: '/Jahr', desc: 'Bester Wert, unbegrenzt', features: ['365-Tage-Lizenz', 'Unbegrenzte Artikel & Kategorien', 'Priorisierter Support', 'Alle Sprachen'], cta: 'Per WhatsApp kontaktieren' },
+        ],
       },
     },
   },
@@ -468,6 +550,26 @@ export interface SiteUIStrings {
         contact: 'Контакты',
         contactNote: 'Свяжитесь с нами по вопросам.',
       },
+      pricing: {
+        badge: 'Цены',
+        title: 'Выберите подходящий',
+        highlight: 'пакет',
+        subtitle: 'Без скрытых платежей. Гибкие пакеты под любые задачи; для покупки свяжитесь с нами в WhatsApp.',
+        perMonth: '/мес',
+        perPeriod: '/период',
+        popular: 'Популярный',
+        free: 'Бесплатно',
+        contact: 'Связаться в WhatsApp',
+        features: 'Что входит',
+        note: 'Цены указаны для ознакомления. Актуальные цены и акции — в WhatsApp.',
+        plans: [
+          { key: 'trial', name: 'Пробный', price: '0', period: '7 дней', desc: 'Изучите панель и товары', features: ['Полный доступ 7 дней', '500 товаров · 100 категорий', 'Столы и QR-коды', 'Без банковской карты'], cta: 'Спросить в WhatsApp' },
+          { key: 'monthly', name: 'Месячный', price: 'Уточнить', period: '/мес', desc: 'Гибко для малого бизнеса', features: ['Лицензия на 30 дней', '3 000 товаров · 500 категорий', 'Вызов официанта и счёта', 'Многоязычное меню'], cta: 'Связаться в WhatsApp' },
+          { key: 'quarterly', name: '3 месяца', price: 'Уточнить', period: '/3 мес', desc: 'Выгодный старт', features: ['Лицензия на 90 дней', '10 000 товаров · 2 000 категорий', 'Приоритетная поддержка', 'Запрос продления'], cta: 'Связаться в WhatsApp' },
+          { key: 'semi_annual', name: '6 месяцев', price: 'Уточнить', period: '/6 мес', desc: 'Для растущего бизнеса', features: ['Лицензия на 180 дней', '25 000 товаров · 5 000 категорий', 'Приоритетная поддержка', 'Продление в WhatsApp'], cta: 'Связаться в WhatsApp' },
+          { key: 'annual', name: 'Годовой', price: 'Уточнить', period: '/год', desc: 'Лучшая цена, без лимитов', features: ['Лицензия на 365 дней', 'Без ограничений товаров и категорий', 'Приоритетная поддержка', 'Все языки'], cta: 'Связаться в WhatsApp' },
+        ],
+      },
     },
   },
   AR: {
@@ -563,6 +665,26 @@ export interface SiteUIStrings {
         legal: 'قانوني',
         contact: 'اتصال',
         contactNote: 'تواصل معنا لأي استفسار.',
+      },
+      pricing: {
+        badge: 'الأسعار',
+        title: 'اختر الباقة',
+        highlight: 'المناسبة لك',
+        subtitle: 'بدون رسوم خفية. باقات مرنة لكل احتياج؛ للشراء تواصل معنا عبر واتساب.',
+        perMonth: '/شهر',
+        perPeriod: '/فترة',
+        popular: 'الأكثر شيوعًا',
+        free: 'مجانًا',
+        contact: 'تواصل عبر واتساب',
+        features: 'ماذا يشمل',
+        note: 'الأسعار للعلم فقط. تواصل معنا عبر واتساب للحصول على الأسعار والعروض الحالية.',
+        plans: [
+          { key: 'trial', name: 'تجريبي', price: '0', period: '7 أيام', desc: 'استكشف اللوحة والمنتجات', features: ['وصول كامل 7 أيام', '500 منتج · 100 فئة', 'الطاولات ورموز QR', 'بدون بطاقة ائتمان'], cta: 'استفسر عبر واتساب' },
+          { key: 'monthly', name: 'شهري', price: 'اسألنا', period: '/شهر', desc: 'مرن للأعمال الصغيرة', features: ['ترخيص 30 يومًا', '3,000 منتج · 500 فئة', 'نداء النادل والفاتورة', 'قائمة متعددة اللغات'], cta: 'تواصل عبر واتساب' },
+          { key: 'quarterly', name: '3 أشهر', price: 'اسألنا', period: '/3 أشهر', desc: 'أفضل بداية', features: ['ترخيص 90 يومًا', '10,000 منتج · 2,000 فئة', 'دعم ذو أولوية', 'طلب تجديد الترخيص'], cta: 'تواصل عبر واتساب' },
+          { key: 'semi_annual', name: '6 أشهر', price: 'اسألنا', period: '/6 أشهر', desc: 'للأعمال النامية', features: ['ترخيص 180 يومًا', '25,000 منتج · 5,000 فئة', 'دعم ذو أولوية', 'تجديد عبر واتساب'], cta: 'تواصل عبر واتساب' },
+          { key: 'annual', name: 'سنوي', price: 'اسألنا', period: '/سنة', desc: 'أفضل قيمة بلا حدود', features: ['ترخيص 365 يومًا', 'منتجات وفئات غير محدودة', 'دعم ذو أولوية', 'جميع اللغات'], cta: 'تواصل عبر واتساب' },
+        ],
       },
     },
   },
