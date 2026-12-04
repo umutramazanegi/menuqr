@@ -12,6 +12,7 @@ interface LandingProps {
 
 export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelectLang }) => {
   const ui = siteUI[lang];
+  const L = ui.landing;
   const rtl = lang === 'AR';
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 1000], [0, 200]);
@@ -35,7 +36,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center shadow-[0_0_20px_rgba(229,169,98,0.3)]">
                 <ChefHat className="w-6 h-6 text-[#050507]" />
               </div>
-              <div className="leading-tight"><span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">Polimersoft</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[#e5a962] font-semibold">Yeni Nesil QR Menü</span></div>
+              <div className="leading-tight"><span className="font-cinzel text-2xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#f5e6d3] to-[#d4c3af]">Polimersoft</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[#e5a962] font-semibold">{ui.tagline}</span></div>
             </div>
             <div className="flex items-center gap-3">
               <button onClick={onOpenAdmin} className="group relative px-4 sm:px-6 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-semibold transition-all border border-white/10 overflow-hidden">
@@ -78,7 +79,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/20 backdrop-blur-md"
               >
                 <Star className="w-4 h-4 text-[#e5a962]" fill="currentColor" />
-                <span className="text-[#e5a962] text-sm font-bold tracking-wide uppercase">Yeni Nesil Deneyim</span>
+                <span className="text-[#e5a962] text-sm font-bold tracking-wide uppercase">{L.heroBadge}</span>
               </motion.div>
               
               <motion.h1 
@@ -87,11 +88,11 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                 transition={{ duration: 0.8, delay: 0.1, ease: "easeOut" }}
                 className="text-5xl md:text-7xl font-cinzel font-bold text-white leading-[1.1]"
               >
-                Restoranınızı <br />
+                {L.heroTitle1} <br />
                 <span className="relative inline-block mt-2">
                   <span className="absolute -inset-2 bg-gradient-to-r from-[#e5a962]/20 to-[#b37a3c]/20 blur-xl rounded-full" />
                   <span className="relative text-transparent bg-clip-text bg-gradient-to-r from-[#e5a962] via-[#f7d6a5] to-[#b37a3c] drop-shadow-sm">
-                    Geleceğe Taşıyın
+                    {L.heroHighlight}
                   </span>
                 </span>
               </motion.h1>
@@ -102,7 +103,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                 transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
                 className="text-[#a19a93] text-lg md:text-xl max-w-xl leading-relaxed"
               >
-                Gelişmiş dijital menü altyapısı, gerçek zamanlı sipariş yönetimi ve kesintisiz müşteri deneyimi ile restoranınızın hizmet kalitesini ve prestijini en üst seviyeye taşıyın.
+                {L.heroDesc}
               </motion.p>
               
               <motion.div 
@@ -113,14 +114,14 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
               >
                 <button onClick={onOpenAdmin} className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-[#e5a962] to-[#b37a3c] text-[#050507] font-bold text-lg hover:shadow-[0_0_30px_rgba(229,169,98,0.4)] transition-all flex items-center justify-center gap-2 hover:scale-105 duration-300">
                   <LayoutDashboard className="w-5 h-5" />
-                  Panele Git
+                  {L.ctaPanel}
                 </button>
                 <a href="/kayit" className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-emerald-500/90 hover:bg-emerald-500 text-white font-bold text-lg transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.3)]">
-                  7 Gün Ücretsiz Dene
+                  {L.ctaTrial}
                 </a>
                 <a href="#features" className="group w-full sm:w-auto px-8 py-4 rounded-2xl bg-white/5 backdrop-blur-md text-white font-bold text-lg hover:bg-white/10 transition-all border border-white/10 flex items-center justify-center gap-2">
-                  Özellikler
-                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                  {L.ctaFeatures}
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform rtl:rotate-180" />
                 </a>
               </motion.div>
             </div>
@@ -148,7 +149,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                   <div className="h-48 bg-gradient-to-b from-[#e5a962]/20 to-transparent relative p-6 flex flex-col justify-end">
                     <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?q=80&w=800&auto=format&fit=crop')] bg-cover bg-center opacity-30 mix-blend-overlay" />
                     <h3 className="font-cinzel text-2xl font-bold relative z-10 text-white">SİDEM Cafe</h3>
-                    <p className="text-sm text-[#e5a962] font-semibold relative z-10">Özel Lezzetler</p>
+                    <p className="text-sm text-[#e5a962] font-semibold relative z-10">{L.mockSpecial}</p>
                   </div>
                   
                   {/* Mock Menu Items */}
@@ -177,8 +178,8 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                     <QrCode className="w-5 h-5 text-[#e5a962]" />
                   </div>
                   <div>
-                    <p className="text-xs text-white/60 font-semibold">Masa 12</p>
-                    <p className="text-sm text-white font-bold">QR Okutuldu</p>
+                    <p className="text-xs text-white/60 font-semibold">{L.mockTable}</p>
+                    <p className="text-sm text-white font-bold">{L.mockScanned}</p>
                   </div>
                 </motion.div>
 
@@ -192,7 +193,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                     <Zap className="w-4 h-4 text-white" />
                   </div>
                   <div>
-                    <p className="text-sm text-black font-bold leading-tight">Yeni Sipariş</p>
+                    <p className="text-sm text-black font-bold leading-tight">{L.mockNewOrder}</p>
                     <p className="text-xs text-black/70 font-semibold">₺450.00</p>
                   </div>
                 </motion.div>
@@ -206,13 +207,13 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
         <section id="features" className="relative z-20 max-w-7xl mx-auto px-6 py-32">
           <div className="text-center mb-20 space-y-4">
             <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/20 text-[#e5a962] text-xs font-bold tracking-widest uppercase">
-              <Zap className="w-3.5 h-3.5" /> Neler Sunuyoruz
+              <Zap className="w-3.5 h-3.5" /> {L.featuresBadge}
             </span>
             <h2 className="text-4xl md:text-5xl font-cinzel font-bold text-white">
-              Restoranınız İçin <span className="text-[#e5a962]">Eksiksiz Çözüm</span>
+              {L.featuresTitle} <span className="text-[#e5a962]">{L.featuresHighlight}</span>
             </h2>
             <p className="text-[#a19a93] text-lg max-w-2xl mx-auto">
-              Menüden masaya, mutfaktan raporlamaya kadar ihtiyacınız olan her şey tek bir panelde. Kurulum yok, uygulama indirme yok.
+              {L.featuresSub}
             </p>
           </div>
 
@@ -220,59 +221,27 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
             <div className="md:col-span-2 group">
               <FeatureCard
                 icon={Smartphone}
-                title="Müşteri İçin Sıfır Kurulum"
-                desc="Müşterileriniz masadaki QR kodu telefon kamerasıyla okutur ve uygulama indirmeden menünüze anında ulaşır. Mobil öncelikli, hızlı ve akıcı bir deneyim — beklemeden sipariş fikri, beklemeden menü."
+                title={L.features[0].title}
+                desc={L.features[0].desc}
                 large
               />
             </div>
-            <FeatureCard
-              icon={BarChart3}
-              title="Anlık Fiyat & Ürün Güncelleme"
-              desc="Fiyat değiştirdiğinizde ya da bir ürünü tükendi olarak işaretlediğinizde masalardaki menü saniyesinde güncellenir. Yeniden baskı, yeniden QR — yok."
-            />
-            <FeatureCard
-              icon={QrCode}
-              title="Masa Bazlı QR Kodlar"
-              desc="Her masa için ayrı QR kod üretin, PNG olarak indirin veya tek tıkla yazdırın. Masa numarası QR içine gömülür; sipariş ve garson çağrısı hangi masadan geldiği net görünür."
-            />
-            <FeatureCard
-              icon={Bell}
-              title="Garson & Hesap Çağrısı"
-              desc="Müşteri tek dokunuşla garson veya hesap çağırır. Çağrılar yönetim panelinde masa bilgisiyle anlık olarak düşer; personel işi bitince tek tıkla kapatır."
-            />
-            <FeatureCard
-              icon={Layers}
-              title="Kategoriler & Sınırsız Ürün"
-              desc="Sıcak içecekler, kahvaltı, tatlı, ana yemek… Kategorilerinizi ve ürünlerinizi dilediğiniz sırayla düzenleyin. Görsel, açıklama, fiyat ve öne çıkan rozetleri (Popüler, Şefin Seçimi, Yeni) yönetin."
-            />
-            <FeatureCard
-              icon={Languages}
-              title="Çok Dilli Menü"
-              desc="Türkçe, İngilizce ve Kürtçe içerik desteği. Turist müşterileriniz kendi dilinde okur; siz tek panelden tüm dilleri yönetirsiniz."
-            />
-            <FeatureCard
-              icon={Image}
-              title="Logo, Kapak & Hikaye"
-              desc="Restoranınızın logosu, kapak görseli, galeri fotoğrafları ve 'Hikayemiz / Tarihçe' bölümüyle menünüzü markanıza özel bir dijital vitrine dönüştürün."
-            />
-            <FeatureCard
-              icon={ShieldCheck}
-              title="Rol Bazlı Güvenli Erişim"
-              desc="Süper yönetici, kurum yöneticisi ve personel için ayrı yetkiler. Kurumlar birbirinin verisini görmez; her kullanıcı yalnızca yetkili olduğu alanlara erişir."
-            />
-            <FeatureCard
-              icon={CreditCard}
-              title="Lisans & Abonelik Yönetimi"
-              desc="Deneme, aylık ve yıllık paketler; kalan gün takibi ve otomatik süre uyarıları. Süre bitiminde güvenli kilit, tek tıkla WhatsApp üzerinden yenileme talebi."
-            />
+            <FeatureCard icon={BarChart3} title={L.features[1].title} desc={L.features[1].desc} />
+            <FeatureCard icon={QrCode} title={L.features[2].title} desc={L.features[2].desc} />
+            <FeatureCard icon={Bell} title={L.features[3].title} desc={L.features[3].desc} />
+            <FeatureCard icon={Layers} title={L.features[4].title} desc={L.features[4].desc} />
+            <FeatureCard icon={Languages} title={L.features[5].title} desc={L.features[5].desc} />
+            <FeatureCard icon={Image} title={L.features[6].title} desc={L.features[6].desc} />
+            <FeatureCard icon={ShieldCheck} title={L.features[7].title} desc={L.features[7].desc} />
+            <FeatureCard icon={CreditCard} title={L.features[8].title} desc={L.features[8].desc} />
             <div className="relative group overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#1a1820] to-[#0c0c0e] border border-[#e5a962]/20 p-8 flex flex-col justify-center items-center text-center min-h-[250px] shadow-2xl hover:border-[#e5a962]/60 transition-colors">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(229,169,98,0.15)_0%,transparent_70%)] opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
               <div className="relative z-10 space-y-6">
-                <h3 className="text-2xl font-bold text-white font-cinzel">7 Gün Ücretsiz Deneyin</h3>
-                <p className="text-sm text-[#a19a93]">Kredi kartı yok, kurulum yok. Dakikalar içinde menünüz yayında.</p>
+                <h3 className="text-2xl font-bold text-white font-cinzel">{L.ctaCardTitle}</h3>
+                <p className="text-sm text-[#a19a93]">{L.ctaCardDesc}</p>
                 <a href="/kayit" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#e5a962] text-black font-bold hover:scale-105 transition-transform shadow-[0_0_20px_rgba(229,169,98,0.3)]">
-                  Hemen Başla
-                  <ArrowRight className="w-4 h-4" />
+                  {L.ctaCardButton}
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                 </a>
               </div>
             </div>

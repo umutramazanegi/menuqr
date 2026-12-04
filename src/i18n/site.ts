@@ -45,6 +45,27 @@ export interface SiteUIStrings {
   };
   consent: { kvkk: string; required: string };
   legalTitles: Record<LegalSlug, string>;
+  landing: {
+    heroBadge: string;
+    heroTitle1: string;
+    heroHighlight: string;
+    heroDesc: string;
+    ctaPanel: string;
+    ctaTrial: string;
+    ctaFeatures: string;
+    mockSpecial: string;
+    mockTable: string;
+    mockScanned: string;
+    mockNewOrder: string;
+    featuresBadge: string;
+    featuresTitle: string;
+    featuresHighlight: string;
+    featuresSub: string;
+    features: { title: string; desc: string }[];
+    ctaCardTitle: string;
+    ctaCardDesc: string;
+    ctaCardButton: string;
+  };
 }
 
 export const siteUI: Record<SiteLang, SiteUIStrings> = {
@@ -89,6 +110,37 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       'gizlilik-politikasi': 'Gizlilik Politikası',
       'kullanim-kosullari': 'Kullanım Koşulları',
     },
+    landing: {
+      heroBadge: 'Yeni Nesil Deneyim',
+      heroTitle1: 'Restoranınızı',
+      heroHighlight: 'Geleceğe Taşıyın',
+      heroDesc: 'Gelişmiş dijital menü altyapısı, gerçek zamanlı sipariş yönetimi ve kesintisiz müşteri deneyimi ile restoranınızın hizmet kalitesini ve prestijini en üst seviyeye taşıyın.',
+      ctaPanel: 'Panele Git',
+      ctaTrial: '7 Gün Ücretsiz Dene',
+      ctaFeatures: 'Özellikler',
+      mockSpecial: 'Özel Lezzetler',
+      mockTable: 'Masa 12',
+      mockScanned: 'QR Okutuldu',
+      mockNewOrder: 'Yeni Sipariş',
+      featuresBadge: 'Neler Sunuyoruz',
+      featuresTitle: 'Restoranınız İçin',
+      featuresHighlight: 'Eksiksiz Çözüm',
+      featuresSub: 'Menüden masaya, mutfaktan raporlamaya kadar ihtiyacınız olan her şey tek bir panelde. Kurulum yok, uygulama indirme yok.',
+      features: [
+        { title: 'Müşteri İçin Sıfır Kurulum', desc: 'Müşterileriniz masadaki QR kodu telefon kamerasıyla okutur ve uygulama indirmeden menünüze anında ulaşır. Mobil öncelikli, hızlı ve akıcı bir deneyim — beklemeden sipariş fikri, beklemeden menü.' },
+        { title: 'Anlık Fiyat & Ürün Güncelleme', desc: 'Fiyat değiştirdiğinizde ya da bir ürünü tükendi olarak işaretlediğinizde masalardaki menü saniyesinde güncellenir. Yeniden baskı, yeniden QR — yok.' },
+        { title: 'Masa Bazlı QR Kodlar', desc: 'Her masa için ayrı QR kod üretin, PNG olarak indirin veya tek tıkla yazdırın. Masa numarası QR içine gömülür; sipariş ve garson çağrısı hangi masadan geldiği net görünür.' },
+        { title: 'Garson & Hesap Çağrısı', desc: 'Müşteri tek dokunuşla garson veya hesap çağırır. Çağrılar yönetim panelinde masa bilgisiyle anlık olarak düşer; personel işi bitince tek tıkla kapatır.' },
+        { title: 'Kategoriler & Sınırsız Ürün', desc: 'Sıcak içecekler, kahvaltı, tatlı, ana yemek… Kategorilerinizi ve ürünlerinizi dilediğiniz sırayla düzenleyin. Görsel, açıklama, fiyat ve öne çıkan rozetleri (Popüler, Şefin Seçimi, Yeni) yönetin.' },
+        { title: 'Çok Dilli Menü', desc: 'Türkçe, İngilizce ve Kürtçe içerik desteği. Turist müşterileriniz kendi dilinde okur; siz tek panelden tüm dilleri yönetirsiniz.' },
+        { title: 'Logo, Kapak & Hikaye', desc: "Restoranınızın logosu, kapak görseli, galeri fotoğrafları ve 'Hikayemiz / Tarihçe' bölümüyle menünüzü markanıza özel bir dijital vitrine dönüştürün." },
+        { title: 'Rol Bazlı Güvenli Erişim', desc: 'Süper yönetici, kurum yöneticisi ve personel için ayrı yetkiler. Kurumlar birbirinin verisini görmez; her kullanıcı yalnızca yetkili olduğu alanlara erişir.' },
+        { title: 'Lisans & Abonelik Yönetimi', desc: 'Deneme, aylık ve yıllık paketler; kalan gün takibi ve otomatik süre uyarıları. Süre bitiminde güvenli kilit, tek tıkla WhatsApp üzerinden yenileme talebi.' },
+      ],
+      ctaCardTitle: '7 Gün Ücretsiz Deneyin',
+      ctaCardDesc: 'Kredi kartı yok, kurulum yok. Dakikalar içinde menünüz yayında.',
+      ctaCardButton: 'Hemen Başla',
+    },
   },
   EN: {
     brand: 'Polimersoft',
@@ -130,6 +182,37 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       'cerez-politikasi': 'Cookie Policy',
       'gizlilik-politikasi': 'Privacy Policy',
       'kullanim-kosullari': 'Terms of Use',
+    },
+    landing: {
+      heroBadge: 'Next-Generation Experience',
+      heroTitle1: 'Take Your Restaurant',
+      heroHighlight: 'Into the Future',
+      heroDesc: 'Elevate your service quality and prestige with an advanced digital menu infrastructure, real-time order management and a seamless customer experience.',
+      ctaPanel: 'Go to Dashboard',
+      ctaTrial: 'Start 7-Day Free Trial',
+      ctaFeatures: 'Features',
+      mockSpecial: 'Signature Flavors',
+      mockTable: 'Table 12',
+      mockScanned: 'QR Scanned',
+      mockNewOrder: 'New Order',
+      featuresBadge: 'What We Offer',
+      featuresTitle: 'The Complete Solution',
+      featuresHighlight: 'for Your Restaurant',
+      featuresSub: 'Everything you need — from menu to table, from kitchen to reporting — in a single panel. No installation, no app download.',
+      features: [
+        { title: 'Zero Setup for Guests', desc: 'Guests scan the QR on the table with their phone camera and reach your menu instantly — no app download. Mobile-first, fast and fluid: no waiting to see the menu.' },
+        { title: 'Instant Price & Product Updates', desc: 'When you change a price or mark an item as sold out, the menu on every table updates in seconds. No reprints, no re-issued QR codes.' },
+        { title: 'Table-Specific QR Codes', desc: 'Generate a separate QR for each table, download as PNG or print in one click. The table number is embedded in the QR, so orders and waiter calls clearly show their table.' },
+        { title: 'Waiter & Bill Calls', desc: 'Guests call a waiter or the bill with one tap. Calls appear instantly in the dashboard with table info; staff close them with a single click once handled.' },
+        { title: 'Categories & Unlimited Items', desc: 'Hot drinks, breakfast, desserts, main courses… Arrange categories and items in any order. Manage images, descriptions, prices and highlight badges (Popular, Chef’s Choice, New).' },
+        { title: 'Multilingual Menu', desc: 'Turkish, English and Kurdish content support. Tourists read in their own language; you manage all languages from a single panel.' },
+        { title: 'Logo, Cover & Story', desc: 'With your logo, cover image, gallery photos and a “Our Story / History” section, turn your menu into a digital showcase tailored to your brand.' },
+        { title: 'Role-Based Secure Access', desc: 'Separate permissions for super admin, institution admin and staff. Institutions never see each other’s data; each user accesses only what they are authorized for.' },
+        { title: 'License & Subscription Management', desc: 'Trial, monthly and annual packages; remaining-day tracking and automatic expiry alerts. Secure lock on expiry and one-tap renewal request via WhatsApp.' },
+      ],
+      ctaCardTitle: 'Try It Free for 7 Days',
+      ctaCardDesc: 'No credit card, no setup. Your menu is live in minutes.',
+      ctaCardButton: 'Get Started',
     },
   },
   DE: {
@@ -173,6 +256,37 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       'gizlilik-politikasi': 'Datenschutzerklärung',
       'kullanim-kosullari': 'Nutzungsbedingungen',
     },
+    landing: {
+      heroBadge: 'Erlebnis der nächsten Generation',
+      heroTitle1: 'Bringen Sie Ihr Restaurant',
+      heroHighlight: 'in die Zukunft',
+      heroDesc: 'Steigern Sie Servicequalität und Prestige Ihres Restaurants mit fortschrittlicher digitaler Menü-Infrastruktur, Echtzeit-Auftragsverwaltung und einem nahtlosen Kundenerlebnis.',
+      ctaPanel: 'Zum Dashboard',
+      ctaTrial: '7 Tage kostenlos testen',
+      ctaFeatures: 'Funktionen',
+      mockSpecial: 'Besondere Spezialitäten',
+      mockTable: 'Tisch 12',
+      mockScanned: 'QR gescannt',
+      mockNewOrder: 'Neue Bestellung',
+      featuresBadge: 'Was wir bieten',
+      featuresTitle: 'Die komplette Lösung',
+      featuresHighlight: 'für Ihr Restaurant',
+      featuresSub: 'Alles, was Sie brauchen — von der Speisekarte bis zum Tisch, von der Küche bis zum Reporting — in einem einzigen Panel. Keine Installation, kein App-Download.',
+      features: [
+        { title: 'Keine Einrichtung für Gäste', desc: 'Gäste scannen den QR-Code am Tisch mit der Handykamera und erreichen Ihre Speisekarte sofort — ohne App-Download. Mobil-first, schnell und flüssig.' },
+        { title: 'Sofortige Preis- & Produktupdates', desc: 'Wenn Sie einen Preis ändern oder einen Artikel als ausverkauft markieren, aktualisiert sich die Speisekarte an allen Tischen in Sekunden. Kein Neudruck, kein neuer QR-Code.' },
+        { title: 'Tischspezifische QR-Codes', desc: 'Erzeugen Sie für jeden Tisch einen eigenen QR-Code, laden Sie ihn als PNG herunter oder drucken Sie ihn mit einem Klick. Die Tischnummer ist im QR enthalten.' },
+        { title: 'Kellner- & Rechnungsruf', desc: 'Gäste rufen mit einem Tippen den Kellner oder die Rechnung. Anrufe erscheinen sofort mit Tischinfo im Dashboard; Mitarbeiter schließen sie mit einem Klick.' },
+        { title: 'Kategorien & unbegrenzte Artikel', desc: 'Heißgetränke, Frühstück, Desserts, Hauptgerichte… Ordnen Sie Kategorien und Artikel beliebig. Verwalten Sie Bilder, Beschreibungen, Preise und Badges (Beliebt, Chefempfehlung, Neu).' },
+        { title: 'Mehrsprachige Speisekarte', desc: 'Unterstützung für Türkisch, Englisch und Kurdisch. Touristen lesen in ihrer Sprache; Sie verwalten alle Sprachen in einem Panel.' },
+        { title: 'Logo, Titelbild & Geschichte', desc: 'Mit Logo, Titelbild, Galeriefotos und einem Bereich „Unsere Geschichte / Historie" machen Sie Ihre Speisekarte zu einer markengerechten digitalen Vitrine.' },
+        { title: 'Rollenbasierter sicherer Zugriff', desc: 'Getrennte Rechte für Super-Admin, Institutions-Admin und Personal. Institutionen sehen keine Daten anderer; jeder Nutzer greift nur auf autorisierte Bereiche zu.' },
+        { title: 'Lizenz- & Aboverwaltung', desc: 'Test-, Monats- und Jahrespakete; Resttage-Tracking und automatische Ablaufwarnungen. Sichere Sperre bei Ablauf und Verlängerungsanfrage per WhatsApp mit einem Klick.' },
+      ],
+      ctaCardTitle: '7 Tage kostenlos testen',
+      ctaCardDesc: 'Keine Kreditkarte, keine Einrichtung. Ihre Speisekarte ist in Minuten online.',
+      ctaCardButton: 'Jetzt starten',
+    },
   },
   RU: {
     brand: 'Polimersoft',
@@ -215,6 +329,37 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       'gizlilik-politikasi': 'Политика конфиденциальности',
       'kullanim-kosullari': 'Условия использования',
     },
+    landing: {
+      heroBadge: 'Опыт нового поколения',
+      heroTitle1: 'Выведите ресторан',
+      heroHighlight: 'в будущее',
+      heroDesc: 'Повысьте качество обслуживания и престиж ресторана с продвинутой инфраструктурой цифрового меню, управлением заказами в реальном времени и безупречным клиентским опытом.',
+      ctaPanel: 'В панель',
+      ctaTrial: '7 дней бесплатно',
+      ctaFeatures: 'Возможности',
+      mockSpecial: 'Фирменные блюда',
+      mockTable: 'Стол 12',
+      mockScanned: 'QR отсканирован',
+      mockNewOrder: 'Новый заказ',
+      featuresBadge: 'Что мы предлагаем',
+      featuresTitle: 'Полное решение',
+      featuresHighlight: 'для вашего ресторана',
+      featuresSub: 'Всё необходимое — от меню до стола, от кухни до отчётности — в одной панели. Без установки и загрузки приложений.',
+      features: [
+        { title: 'Без установки для гостей', desc: 'Гости сканируют QR-код на столе камерой телефона и сразу открывают меню — без загрузки приложения. Быстро и удобно на мобильных.' },
+        { title: 'Мгновенное обновление цен и блюд', desc: 'При изменении цены или отметке «нет в наличии» меню на всех столах обновляется за секунды. Без перепечатки и новых QR-кодов.' },
+        { title: 'QR-коды для каждого стола', desc: 'Создайте отдельный QR для каждого стола, скачайте в PNG или распечатайте в один клик. Номер стола встроен в код.' },
+        { title: 'Вызов официанта и счёта', desc: 'Гость одним касанием вызывает официанта или счёт. Вызовы мгновенно появляются в панели с номером стола; сотрудник закрывает их одним кликом.' },
+        { title: 'Категории и неограниченные блюда', desc: 'Горячие напитки, завтраки, десерты, основные блюда… Упорядочивайте категории и блюда. Управляйте фото, описаниями, ценами и бейджами (Популярное, Выбор шефа, Новинка).' },
+        { title: 'Многоязычное меню', desc: 'Поддержка турецкого, английского и курдского языков. Туристы читают на своём языке; вы управляете всеми языками из одной панели.' },
+        { title: 'Логотип, обложка и история', desc: 'С логотипом, обложкой, фотогалереей и разделом «Наша история» превратите меню в цифровую витрину вашего бренда.' },
+        { title: 'Безопасный доступ по ролям', desc: 'Отдельные права для супер-админа, админа учреждения и персонала. Учреждения не видят данные друг друга; каждый пользователь имеет доступ только к разрешённому.' },
+        { title: 'Управление лицензией и подпиской', desc: 'Пробные, месячные и годовые пакеты; отслеживание оставшихся дней и автонапоминания. Безопасная блокировка при истечении и запрос продления в WhatsApp в один клик.' },
+      ],
+      ctaCardTitle: 'Попробуйте бесплатно 7 дней',
+      ctaCardDesc: 'Без банковской карты и установки. Меню заработает за минуты.',
+      ctaCardButton: 'Начать',
+    },
   },
   AR: {
     brand: 'Polimersoft',
@@ -256,6 +401,37 @@ export const siteUI: Record<SiteLang, SiteUIStrings> = {
       'cerez-politikasi': 'سياسة ملفات الارتباط',
       'gizlilik-politikasi': 'سياسة الخصوصية',
       'kullanim-kosullari': 'شروط الاستخدام',
+    },
+    landing: {
+      heroBadge: 'تجربة من الجيل الجديد',
+      heroTitle1: 'انقل مطعمك',
+      heroHighlight: 'إلى المستقبل',
+      heroDesc: 'ارتقِ بجودة خدمة مطعمك ومكانته مع بنية قائمة رقمية متقدمة وإدارة طلبات فورية وتجربة عميل سلسة.',
+      ctaPanel: 'الذهاب إلى اللوحة',
+      ctaTrial: 'تجربة مجانية 7 أيام',
+      ctaFeatures: 'الميزات',
+      mockSpecial: 'أطباق مميزة',
+      mockTable: 'طاولة 12',
+      mockScanned: 'تم مسح QR',
+      mockNewOrder: 'طلب جديد',
+      featuresBadge: 'ما نقدمه',
+      featuresTitle: 'الحل الكامل',
+      featuresHighlight: 'لمطعمك',
+      featuresSub: 'كل ما تحتاجه — من القائمة إلى الطاولة، ومن المطبخ إلى التقارير — في لوحة واحدة. بلا تثبيت وبلا تحميل تطبيقات.',
+      features: [
+        { title: 'بدون تثبيت للعملاء', desc: 'يمسح العملاء رمز QR على الطاولة بكاميرا الهاتف ويصلون إلى قائمتك فورًا — دون تحميل تطبيق. تجربة سريعة وسلسة أولاً على الجوال.' },
+        { title: 'تحديث فوري للأسعار والمنتجات', desc: 'عند تغيير سعر أو تعليم صنف كنفد، تتحدّث القائمة على كل الطاولات في ثوانٍ. لا إعادة طباعة ولا رموز QR جديدة.' },
+        { title: 'رموز QR لكل طاولة', desc: 'أنشئ رمز QR منفصلًا لكل طاولة، وحمّله بصيغة PNG أو اطبعه بنقرة واحدة. رقم الطاولة مضمّن في الرمز، فتظهر الطلبات وطلبات النادل بوضوح.' },
+        { title: 'نداء النادل والفاتورة', desc: 'ينادي العملاء النادل أو الفاتورة بنقرة واحدة. تظهر النداءات فورًا في اللوحة مع رقم الطاولة، ويغلقها الموظفون بنقرة واحدة.' },
+        { title: 'الفئات وأصناف غير محدودة', desc: 'مشروبات ساخنة، فطور، حلويات، أطباق رئيسية… رتّب الفئات والأصناف كما تريد. أدر الصور والأوصاف والأسعار والشارات (شائع، اختيار الشيف، جديد).' },
+        { title: 'قائمة متعددة اللغات', desc: 'دعم المحتوى بالتركية والإنجليزية والكردية. يقرأ السياح بلغتهم، وأنت تدير كل اللغات من لوحة واحدة.' },
+        { title: 'الشعار والغلاف والحكاية', desc: 'بشعار مطعمك وصورة الغلاف وصور المعرض وقسم «حكايتنا / التاريخ»، حوّل قائمتك إلى واجهة رقمية خاصة بعلامتك.' },
+        { title: 'وصول آمن حسب الدور', desc: 'صلاحيات منفصلة للمسؤول الأعلى ومسؤول المؤسسة والموظفين. لا ترى المؤسسات بيانات بعضها، ويصل كل مستخدم فقط إلى ما يُسمح له به.' },
+        { title: 'إدارة الترخيص والاشتراك', desc: 'باقات تجريبية وشهرية وسنوية؛ تتبّع الأيام المتبقية وتنبيهات انتهاء تلقائية. قفل آمن عند الانتهاء وطلب تجديد بنقرة عبر واتساب.' },
+      ],
+      ctaCardTitle: 'جرّبه مجانًا لمدة 7 أيام',
+      ctaCardDesc: 'بلا بطاقة ائتمان وبلا تثبيت. قائمتك تعمل خلال دقائق.',
+      ctaCardButton: 'ابدأ الآن',
     },
   },
 };
