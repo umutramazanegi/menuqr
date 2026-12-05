@@ -43,6 +43,9 @@ import {
   Loader2,
   ChefHat,
   ArrowRight,
+  LayoutGrid,
+  Combine,
+  Ungroup,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
@@ -62,6 +65,10 @@ interface AdminViewProps {
   onDeleteItem: (id: string) => Promise<void>;
   onAddTable: (table: TableItem) => Promise<void>;
   onDeleteTable: (id: string) => Promise<void>;
+  onUpdateTable: (table: TableItem) => Promise<void>;
+  onSetTableStatus: (id: string, status: 'empty' | 'occupied' | 'bill') => Promise<void>;
+  onMergeTables: (ids: string[]) => Promise<void>;
+  onUnmergeTable: (id: string) => Promise<void>;
   onCompleteWaiterCall: (id: string) => Promise<void>;
   onClose: () => void;
 }
@@ -141,6 +148,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onDeleteItem,
   onAddTable,
   onDeleteTable,
+  onUpdateTable,
+  onSetTableStatus,
+  onMergeTables,
+  onUnmergeTable,
   onCompleteWaiterCall,
   onClose,
 }) => {
@@ -162,15 +173,27 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Math Captcha State
-  const [mathNum1, setMathNum1] = useState(Math.floor(Math.random() * 9) + 1);
-  const [mathNum2, setMathNum2] = useState(Math.floor(Math.random() * 9) + 1);
-  const [mathAnswer, setMathAnswer] = useState('');
+  // Sunucu tarafı CAPTCHA (SVG) durumu
+  const [captcha, setCaptcha] = useState<{ id: string; svg: string } | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [mathError, setMathError] = useState(false);
+
+  const loadCaptcha = async () => {
+    try {
+      const res = await fetch('/api/captcha');
+      if (res.ok) {
+        const data = await res.json();
+        setCaptcha({ id: data.id, svg: data.svg });
+        setCaptchaAnswer('');
+      }
+    } catch (_) { /* yoksay */ }
+  };
+
+  useEffect(() => { loadCaptcha(); }, []);
 
   // Active Admin Tab
   const [activeTab, setActiveTab] = useState<
-    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users' | 'story' | 'license'
+    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users' | 'story' | 'license' | 'salon'
   >('items');
 
   // Image Picker Modal state
@@ -220,10 +243,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
   // Filter items in admin by category
   const [selectedAdminCategory, setSelectedAdminCategory] = useState<string>('all');
 
+  // Salon & masa haritası
+  const [selectedSection, setSelectedSection] = useState<string>('all');
+  const [mergeMode, setMergeMode] = useState(false);
+  const [selectedTableIds, setSelectedTableIds] = useState<string[]>([]);
+  const sections = Array.from(new Set(tables.map((t) => t.section || 'Salon')));
+  const tableStatusMeta: Record<string, { label: string; dot: string; card: string }> = {
+    empty: { label: 'Boş', dot: 'bg-emerald-400', card: 'border-emerald-500/40 bg-emerald-500/5 text-emerald-200' },
+    occupied: { label: 'Dolu', dot: 'bg-rose-400', card: 'border-rose-500/40 bg-rose-500/5 text-rose-200' },
+    bill: { label: 'Hesap İstendi', dot: 'bg-amber-400', card: 'border-amber-500/40 bg-amber-500/5 text-amber-200' },
+  };
+  const cycleStatus = (s?: string): 'empty' | 'occupied' | 'bill' =>
+    s === 'empty' || !s ? 'occupied' : s === 'occupied' ? 'bill' : 'empty';
+
   // Load DB status & Schema SQL
   const fetchDbStatus = async () => {
     try {
-      const res = await fetch('/api/db/status');
+      const res = await fetch('/api/db/status', {
+        headers: { ...(authToken() ? { Authorization: `Bearer ${authToken()}` } : {}) },
+      });
       const data = await res.json();
       setDbStatus(data);
     } catch (e) {
@@ -233,7 +271,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const fetchRawSql = async () => {
     try {
-      const res = await fetch('/api/db/schema-sql');
+      const res = await fetch('/api/db/schema-sql', {
+        headers: { ...(authToken() ? { Authorization: `Bearer ${authToken()}` } : {}) },
+      });
       const data = await res.json();
       setRawSql(data.sql || '');
     } catch (e) {
@@ -243,7 +283,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const fetchUsers = async () => {
     try {
-      const res = await fetch('/api/users');
+      const res = await fetch('/api/users', {
+        headers: { ...(authToken() ? { Authorization: `Bearer ${authToken()}` } : {}) },
+      });
       const data = await res.json();
       setUsers(data);
     } catch (e) {
@@ -329,18 +371,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
   // Handle PIN Login
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Check Math Captcha First
-    if (parseInt(mathAnswer) !== mathNum1 + mathNum2) {
+
+    if (!captcha || !captchaAnswer.trim()) {
       setMathError(true);
       setPinError(false);
-      // Regenerate math question on error
-      setMathNum1(Math.floor(Math.random() * 9) + 1);
-      setMathNum2(Math.floor(Math.random() * 9) + 1);
-      setMathAnswer('');
       return;
     }
-    
+
     setMathError(false);
     setIsSubmitting(true);
 
@@ -348,17 +385,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: usernameInput, pin: pinInput })
+        body: JSON.stringify({
+          username: usernameInput,
+          pin: pinInput,
+          captchaId: captcha.id,
+          captchaAnswer: captchaAnswer.trim(),
+        }),
       });
 
       if (res.ok) {
         const data = await res.json();
-        
+
         sessionStorage.setItem('admin_user', JSON.stringify(data.user));
         if (data.token) {
           try { sessionStorage.setItem('admin_token', data.token); } catch (_) {}
         }
-        
+
         const urlU = new URLSearchParams(window.location.search).get('u');
         if (data.user.role !== 'superadmin' && urlU !== data.user.id) {
           window.location.href = '/?u=' + data.user.id + '&admin=true';
@@ -367,7 +409,6 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
         setCurrentUser(data.user);
         setPinError(false);
-        // Default tab based on role
         if (data.user.role === 'superadmin') {
            setActiveTab('branding');
         } else {
@@ -375,14 +416,18 @@ export const AdminView: React.FC<AdminViewProps> = ({
         }
 
       } else {
+        const data = await res.json().catch(() => ({}));
+        if (data.code === 'EMAIL_NOT_VERIFIED' && data.userId) {
+          window.location.href = '/kayit?verify=' + encodeURIComponent(data.userId) + '&email=' + encodeURIComponent(data.email || '');
+          return;
+        }
         setPinError(true);
-        setMathNum1(Math.floor(Math.random() * 9) + 1);
-        setMathNum2(Math.floor(Math.random() * 9) + 1);
-        setMathAnswer('');
+        loadCaptcha();
       }
     } catch (err) {
       console.error(err);
       setPinError(true);
+      loadCaptcha();
     } finally {
       setIsSubmitting(false);
     }
@@ -553,28 +598,38 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   )}
                 </div>
 
-                {/* Math captcha */}
+                {/* Sunucu doğrulamalı CAPTCHA */}
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between">
                     <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
                       Güvenlik Doğrulaması
                     </label>
-                    <span className="text-[10px] text-[#6f6862]">Robot değilim</span>
+                    <button
+                      type="button"
+                      onClick={loadCaptcha}
+                      className="text-[10px] text-[#e5a962] hover:text-[#f5c278] inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Yenile
+                    </button>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <div className="shrink-0 px-4 py-2.5 rounded-xl bg-[#e5a962]/10 border border-[#e5a962]/30 text-[#e5a962] font-bold text-sm tabular-nums select-none">
-                      {mathNum1} + {mathNum2} = ?
-                    </div>
+                    <div
+                      className="shrink-0 rounded-xl overflow-hidden border border-[#2e2c3d] bg-[#0e0d13] cursor-pointer"
+                      onClick={loadCaptcha}
+                      title="Yenilemek için tıklayın"
+                      dangerouslySetInnerHTML={{ __html: captcha?.svg || '' }}
+                    />
                     <input
-                      type="number"
-                      value={mathAnswer}
-                      onChange={(e) => setMathAnswer(e.target.value)}
+                      type="text"
+                      inputMode="numeric"
+                      value={captchaAnswer}
+                      onChange={(e) => setCaptchaAnswer(e.target.value)}
                       placeholder="Sonuç"
                       className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
                       required
                     />
                   </div>
-                  {mathError && <p className="text-xs text-red-400 font-medium mt-1">Matematik işlemi hatalı!</p>}
+                  {mathError && <p className="text-xs text-red-400 font-medium mt-1">Lütfen güvenlik doğrulamasını tamamlayın.</p>}
                 </div>
 
                 <div className="flex gap-2.5 pt-2">
@@ -801,6 +856,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {[
           { id: 'items', label: 'Ürünler & Fiyatlar', icon: Utensils, count: items.length },
           { id: 'categories', label: 'Kategoriler', icon: Layers, count: categories.length },
+          { id: 'salon', label: 'Salon & Masalar', icon: LayoutGrid, count: tables.length },
           { id: 'story', label: 'Hikayemiz & İletişim', icon: MapPin },
           ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
@@ -847,6 +903,152 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {/* TAB 1: ÜRÜNLER & FİYATLAR (INLINE FAST EDIT)              */}
         {/* ========================================================= */}
+        {activeTab === 'salon' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold font-cinzel text-[#f5e6d3]">Canlı Salon & Masa Haritası</h2>
+                <p className="text-xs text-[#8c847d] mt-1">Masaya tıklayarak durumu değiştirin: Boş → Dolu → Hesap İstendi.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => { setMergeMode((v) => !v); setSelectedTableIds([]); }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+                    mergeMode ? 'bg-[#e5a962] text-[#0c0c0e] border-[#e5a962]' : 'bg-[#1d1b26] text-[#c8c0b6] border-[#2e2c3d] hover:border-[#4a4560]'
+                  }`}
+                >
+                  <Combine className="w-3.5 h-3.5" /> {mergeMode ? 'Birleştirme Modu Açık' : 'Masa Birleştir'}
+                </button>
+                <button
+                  onClick={() => {
+                    const nextNum = tables.length + 1;
+                    onAddTable({ id: String(Date.now()), number: nextNum, name: `Masa ${nextNum}`, section: selectedSection === 'all' ? 'Salon' : selectedSection, status: 'empty' });
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#1d1b26] text-[#c8c0b6] border border-[#2e2c3d] hover:border-[#4a4560] inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Masa Ekle
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {['all', ...sections].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setSelectedSection(s)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                    selectedSection === s ? 'bg-[#e5a962]/20 border-[#e5a962]/50 text-[#f5c278]' : 'bg-[#1d1b26] border-[#2e2c3d] text-[#a8a098] hover:text-white'
+                  }`}
+                >
+                  {s === 'all' ? 'Tüm Salonlar' : s}
+                </button>
+              ))}
+              <div className="ml-auto flex items-center gap-3 text-[11px] text-[#a8a098]">
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400" /> Boş</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400" /> Dolu</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" /> Hesap</span>
+              </div>
+            </div>
+
+            {mergeMode && (
+              <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-[#e5a962]/10 border border-[#e5a962]/30">
+                <span className="text-xs text-[#f5c278] font-semibold">{selectedTableIds.length} masa seçildi</span>
+                <button
+                  disabled={selectedTableIds.length < 2}
+                  onClick={() => { onMergeTables(selectedTableIds); setSelectedTableIds([]); setMergeMode(false); }}
+                  className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[#e5a962] text-[#0c0c0e] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                >
+                  <Combine className="w-3.5 h-3.5" /> Seçilenleri Birleştir
+                </button>
+                <button onClick={() => setSelectedTableIds([])} className="text-[11px] text-[#c8c0b6] hover:text-white">Seçimi temizle</button>
+              </div>
+            )}
+
+            {sections.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-[#15141c] border border-[#272533] text-center text-sm text-[#8c847d]">
+                Henüz masa yok. "Masa Ekle" ile başlayın.
+              </div>
+            ) : (
+              sections
+                .filter((s) => selectedSection === 'all' || s === selectedSection)
+                .map((sectionName) => {
+                  const sectionTables = tables.filter((t) => (t.section || 'Salon') === sectionName);
+                  const groups = Array.from(new Set(sectionTables.map((t) => t.groupId).filter(Boolean))) as string[];
+                  return (
+                    <div key={sectionName} className="rounded-2xl bg-[#15141c] border border-[#272533] p-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-sm font-bold text-[#f5e6d3] inline-flex items-center gap-2">
+                          <LayoutGrid className="w-4 h-4 text-[#e5a962]" /> {sectionName}
+                        </h3>
+                        <span className="text-[11px] text-[#8c847d]">{sectionTables.length} masa</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                        {sectionTables.map((t) => {
+                          const st = t.status || 'empty';
+                          const meta = tableStatusMeta[st] || tableStatusMeta.empty;
+                          const selected = selectedTableIds.includes(t.id);
+                          return (
+                            <div
+                              key={t.id}
+                              onClick={() => {
+                                if (mergeMode) {
+                                  setSelectedTableIds((prev) => prev.includes(t.id) ? prev.filter((x) => x !== t.id) : [...prev, t.id]);
+                                } else {
+                                  onSetTableStatus(t.id, cycleStatus(t.status));
+                                }
+                              }}
+                              className={`relative rounded-xl border p-3 cursor-pointer transition select-none ${meta.card} ${selected ? 'ring-2 ring-[#e5a962]' : 'hover:scale-[1.02]'}`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-sm">{t.name}</span>
+                                <span className={`w-2.5 h-2.5 rounded-full ${meta.dot}`} />
+                              </div>
+                              <div className="mt-1 text-[11px] font-semibold">{meta.label}</div>
+                              {t.groupId && (
+                                <div className="mt-1 inline-flex items-center gap-1 text-[10px] text-[#e5a962]">
+                                  <Combine className="w-3 h-3" /> Birleşik
+                                </div>
+                              )}
+                              {mergeMode ? (
+                                <div className="absolute top-2 right-2">
+                                  {selected && <CheckCircle2 className="w-4 h-4 text-[#e5a962]" />}
+                                </div>
+                              ) : (
+                                <div className="mt-2 flex items-center gap-2">
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const target = window.prompt('Masanın taşınacağı salon/bölüm adı:', t.section || 'Salon');
+                                      if (target && target.trim()) onUpdateTable({ ...t, section: target.trim() });
+                                    }}
+                                    className="text-[10px] text-[#a8a098] hover:text-[#e5a962]"
+                                  >
+                                    Taşı
+                                  </button>
+                                  {t.groupId && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); onUnmergeTable(t.id); }}
+                                      className="text-[10px] text-[#a8a098] hover:text-[#e5a962] inline-flex items-center gap-0.5"
+                                    >
+                                      <Ungroup className="w-3 h-3" /> Ayır
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {groups.length > 0 && (
+                        <p className="mt-2 text-[10px] text-[#6f6862]">{groups.length} birleşik masa grubu aktif.</p>
+                      )}
+                    </div>
+                  );
+                })
+            )}
+          </div>
+        )}
+
         {activeTab === 'items' && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#14131b] p-4 rounded-2xl border border-[#252331]">

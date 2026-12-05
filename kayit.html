@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>QR Menü • 7 Gün Ücretsiz Deneme</title>
+<title>Polimersoft • QR Menü Kayıt</title>
 <style>
   :root{--bg:#0b0b0f;--panel:#14131b;--border:#2b2938;--text:#f3f3f6;--muted:#8c847d;--gold:#e5a962}
   *{box-sizing:border-box}
   body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 10% -10%,#23180f 0%,var(--bg) 55%);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
   .box{background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:26px;width:100%;max-width:520px;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  .logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#e5a962,#b37a3c);display:flex;align-items:center;justify-content:center;font-weight:900;color:#1a1206}
+  .brand b{letter-spacing:.04em}
   h1{margin:0 0 6px;font-size:20px}
-  p.sub{margin:0 0 18px;color:var(--muted);font-size:13px}
+  p.sub{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.5}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   @media(max-width:560px){.grid{grid-template-columns:1fr}}
   .field{display:flex;flex-direction:column;gap:6px}
@@ -20,6 +23,7 @@
   input:focus{outline:none;border-color:var(--gold)}
   button{margin-top:16px;width:100%;background:var(--gold);border:none;color:#1a1206;font-weight:800;padding:13px;border-radius:12px;font-size:15px;cursor:pointer}
   button:hover{background:#d4944d}
+  button:disabled{opacity:.6;cursor:not-allowed}
   .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none}
   .consent{display:flex;align-items:flex-start;gap:9px;margin-top:16px;font-size:12.5px;line-height:1.5;color:var(--muted);text-transform:none;letter-spacing:normal;font-weight:400;cursor:pointer}
   .consent input{width:17px;height:17px;margin-top:1px;accent-color:var(--gold);flex-shrink:0}
@@ -27,51 +31,216 @@
   .ok{color:#86efac;font-size:13px;margin-top:10px;display:none;line-height:1.5}
   .ok a{color:#fcd34d}
   a.top{display:inline-block;margin-top:14px;color:var(--muted);font-size:12px;text-decoration:none}
+  .captcha{display:flex;gap:10px;align-items:center;margin-top:4px}
+  .captcha .svg-wrap{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#0e0d13;cursor:pointer;flex-shrink:0;display:flex}
+  .captcha input{flex:1;min-width:0}
+  .hidden{display:none!important}
+  .code-input{letter-spacing:12px;text-align:center;font-size:26px;font-weight:800;padding:14px 12px;color:var(--gold)}
+  .resend{background:none;border:none;color:var(--gold);font-size:12px;font-weight:700;cursor:pointer;padding:6px 0;margin:0;width:auto;text-decoration:underline}
+  .resend:disabled{color:var(--muted);cursor:not-allowed;text-decoration:none}
+  .note{color:var(--muted);font-size:12px;line-height:1.6}
 </style>
 </head>
 <body>
 <div class="box">
-  <h1>QR Menü'ye Katıl</h1>
-  <p class="sub">Yeni kurumlara <strong style="color:#fcd34d">7 gün ücretsiz deneme</strong> otomatik tanımlanır. Hemen başlayın.</p>
-  <form id="f">
-    <div class="grid">
-      <div class="field full"><label>Kurum / Restoran adı *</label><input id="inst" required /></div>
-      <div class="field full"><label>Ad Soyad (yönetici) *</label><input id="name" required /></div>
-      <div class="field full"><label>E-posta *</label><input id="email" type="email" required /></div>
-      <div class="field"><label>Kullanıcı adı *</label><input id="username" required /></div>
-      <div class="field"><label>Şifre (PIN) *</label><input id="pin" type="password" required minlength="4" placeholder="En az 4 karakter" /></div>
-    </div>
-    <label class="consent">
-      <input type="checkbox" id="kvkk" required />
-      <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, onaylıyorum. <span style="color:#ef4444">*</span></span>
-    </label>
-    <button type="submit" id="btn">7 Gün Ücretsiz Başla</button>
-    <div id="err" class="err"></div>
-    <div id="ok" class="ok"></div>
-  </form>
-  <a class="top" href="/">← Ana sayfa</a>
+  <div class="brand"><div class="logo">P</div><b>Polimersoft</b></div>
+
+  <!-- Kayıt görünümü -->
+  <div id="registerView">
+    <h1>QR Menü'ye Katıl</h1>
+    <p class="sub">Yeni kurumlara <strong style="color:#fcd34d">7 gün ücretsiz deneme</strong> tanımlanır. E-posta doğrulamasından sonra lisansınız otomatik aktive olur.</p>
+    <form id="f">
+      <div class="grid">
+        <div class="field full"><label>Kurum / Restoran adı *</label><input id="inst" required /></div>
+        <div class="field full"><label>Ad Soyad (yönetici) *</label><input id="name" required /></div>
+        <div class="field full"><label>E-posta *</label><input id="email" type="email" required /></div>
+        <div class="field"><label>Kullanıcı adı *</label><input id="username" required /></div>
+        <div class="field"><label>Şifre (PIN) *</label><input id="pin" type="password" required minlength="4" placeholder="En az 4 karakter" /></div>
+      </div>
+      <div class="field full" style="margin-top:12px">
+        <label>Güvenlik Doğrulaması *</label>
+        <div class="captcha">
+          <div class="svg-wrap" id="captchaBox" title="Yenilemek için tıklayın"></div>
+          <input id="captchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" required />
+        </div>
+      </div>
+      <label class="consent">
+        <input type="checkbox" id="kvkk" required />
+        <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, onaylıyorum. <span style="color:#ef4444">*</span></span>
+      </label>
+      <button type="submit" id="btn">7 Gün Ücretsiz Başla</button>
+      <div id="err" class="err"></div>
+      <div id="ok" class="ok"></div>
+    </form>
+  </div>
+
+  <!-- Doğrulama görünümü -->
+  <div id="verifyView" class="hidden">
+    <h1>E-postanızı Doğrulayın</h1>
+    <p class="sub" id="verifySub">E-posta adresinize gönderilen 6 haneli doğrulama kodunu girin. Kod 10 dakika geçerlidir.</p>
+    <form id="vf">
+      <div class="field full">
+        <label>Doğrulama Kodu</label>
+        <input id="otp" class="code-input" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required />
+      </div>
+      <button type="submit" id="vbtn">Doğrula ve Panele Gir</button>
+      <div id="verr" class="err"></div>
+      <div id="vok" class="ok"></div>
+    </form>
+    <p class="note" style="margin-top:14px">Kod gelmedi mi? <button type="button" class="resend" id="resendBtn">Tekrar gönder</button></p>
+    <a class="top" href="/">← Ana sayfa</a>
+  </div>
 </div>
+
 <script>
 (function(){
-  var f=document.getElementById('f');
-  f.addEventListener('submit',function(ev){
-    ev.preventDefault();
-    var err=document.getElementById('err'),ok=document.getElementById('ok');err.style.display='none';ok.style.display='none';
-    if(!document.getElementById('kvkk').checked){err.textContent='Devam etmek için KVKK Aydınlatma Metni onayı gereklidir.';err.style.display='block';return}
-    var btn=document.getElementById('btn');btn.disabled=true;btn.textContent='Oluşturuluyor…';
-    var body={institutionName:document.getElementById('inst').value.trim(),name:document.getElementById('name').value.trim(),
-      email:document.getElementById('email').value.trim(),username:document.getElementById('username').value.trim(),pin:document.getElementById('pin').value};
-    fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-      .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Kayıt başarısız');return d})})
+  'use strict';
+  var captchaId = '';
+  var verifyUserId = '';
+
+  function $(id){ return document.getElementById(id); }
+  function show(el){ el.style.display = 'block'; }
+  function hide(el){ el.style.display = 'none'; }
+  function setErr(el, msg){ el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none'; }
+
+  function loadCaptcha(cb){
+    fetch('/api/captcha', { headers: { 'Accept': 'application/json' } })
+      .then(function(r){ return r.json(); })
       .then(function(d){
-        ok.style.display='block';
-        ok.innerHTML='Hesabınız oluşturuldu! Kurum kodu: <strong>'+d.code+'</strong><br>7 günlük deneme başladı. '+
-          '<a href="/?u='+encodeURIComponent(d.userId)+'&admin=true">Yönetim paneline giriş yap →</a>';
-        f.reset();
+        captchaId = d.id;
+        $('captchaBox').innerHTML = d.svg;
+        $('captchaAnswer').value = '';
+        if (cb) cb();
       })
-      .catch(function(e){err.textContent=e.message;err.style.display='block'})
-      .finally(function(){btn.disabled=false;btn.textContent='7 Gün Ücretsiz Başla'});
+      .catch(function(){ /* yoksay */ });
+  }
+  $('captchaBox').addEventListener('click', function(){ loadCaptcha(); });
+
+  function showVerify(userId, email, mailSent){
+    verifyUserId = userId;
+    $('registerView').classList.add('hidden');
+    $('verifyView').classList.remove('hidden');
+    if (email) {
+      $('verifySub').innerHTML = '<strong>' + escapeHtml(email) + '</strong> adresine gönderilen 6 haneli doğrulama kodunu girin. Kod 10 dakika geçerlidir.';
+    }
+    var msg = mailSent === false
+      ? 'SMTP yapılandırılmadığı için e-posta gönderilemedi. Yöneticiyle iletişime geçin.'
+      : 'Doğrulama kodu e-posta adresinize gönderildi.';
+    setErr($('verr'), mailSent === false ? msg : '');
+    $('otp').focus();
+    startResendCooldown(0);
+  }
+
+  function escapeHtml(s){
+    return String(s || '').replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+
+  var resendTimer = null;
+  function startResendCooldown(seconds){
+    var btn = $('resendBtn');
+    if (resendTimer) { clearInterval(resendTimer); resendTimer = null; }
+    if (!seconds || seconds <= 0) { btn.disabled = false; btn.textContent = 'Tekrar gönder'; return; }
+    btn.disabled = true;
+    var left = seconds;
+    btn.textContent = 'Tekrar gönder (' + left + 'sn)';
+    resendTimer = setInterval(function(){
+      left -= 1;
+      if (left <= 0) { clearInterval(resendTimer); resendTimer = null; btn.disabled = false; btn.textContent = 'Tekrar gönder'; }
+      else { btn.textContent = 'Tekrar gönder (' + left + 'sn)'; }
+    }, 1000);
+  }
+
+  // Kayıt formu
+  $('f').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var err = $('err'), ok = $('ok');
+    setErr(err, ''); hide(ok);
+    if (!captchaId || !$('captchaAnswer').value.trim()) {
+      setErr(err, 'Lütfen güvenlik doğrulamasını tamamlayın.');
+      return;
+    }
+    if (!($('kvkk').checked)) {
+      setErr(err, 'Devam etmek için KVKK Aydınlatma Metni onayı gereklidir.');
+      return;
+    }
+    var btn = $('btn'); btn.disabled = true; btn.textContent = 'Oluşturuluyor…';
+    var body = {
+      institutionName: $('inst').value.trim(),
+      name: $('name').value.trim(),
+      email: $('email').value.trim(),
+      username: $('username').value.trim(),
+      pin: $('pin').value,
+      captchaId: captchaId,
+      captchaAnswer: $('captchaAnswer').value.trim()
+    };
+    fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error || 'Kayıt başarısız'); return d; }); })
+      .then(function(d){
+        if (d.devCode) { try { console.log('DEV doğrulama kodu:', d.devCode); } catch(e){} }
+        showVerify(d.userId, d.email, d.mailSent);
+        if (d.devCode) setErr($('verr'), 'Geliştirme kodu: ' + d.devCode);
+        $('f').reset();
+      })
+      .catch(function(e){
+        setErr(err, e.message);
+        loadCaptcha();
+      })
+      .finally(function(){ btn.disabled = false; btn.textContent = '7 Gün Ücretsiz Başla'; });
   });
+
+  // Doğrulama formu
+  $('vf').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var err = $('verr'), ok = $('vok');
+    setErr(err, ''); hide(ok);
+    var code = ($('otp').value || '').replace(/\D/g, '');
+    if (!/^\d{6}$/.test(code)) { setErr(err, 'Lütfen 6 haneli kodu girin.'); return; }
+    var btn = $('vbtn'); btn.disabled = true; btn.textContent = 'Doğrulanıyor…';
+    fetch('/api/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: verifyUserId, code: code }) })
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error || 'Doğrulama başarısız'); return d; }); })
+      .then(function(d){
+        try {
+          if (d.user) sessionStorage.setItem('admin_user', JSON.stringify(d.user));
+          if (d.token) sessionStorage.setItem('admin_token', d.token);
+        } catch(e){}
+        show(ok);
+        ok.innerHTML = 'Doğrulama tamamlandı! 7 günlük deneme lisansınız aktive edildi. Panele yönlendiriliyorsunuz…';
+        var uid = (d.user && d.user.id) || verifyUserId;
+        setTimeout(function(){ window.location.href = '/?u=' + encodeURIComponent(uid) + '&admin=true'; }, 900);
+      })
+      .catch(function(e){ setErr(err, e.message); })
+      .finally(function(){ btn.disabled = false; btn.textContent = 'Doğrula ve Panele Gir'; });
+  });
+
+  // Tekrar gönder
+  $('resendBtn').addEventListener('click', function(){
+    var err = $('verr'), ok = $('vok');
+    setErr(err, ''); hide(ok);
+    var btn = $('resendBtn'); btn.disabled = true;
+    fetch('/api/resend-code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: verifyUserId }) })
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) { var e = new Error(d.error || 'Gönderilemedi'); e.wait = d.waitSeconds; throw e; } return d; }); })
+      .then(function(d){
+        if (d.devCode) console.log('DEV doğrulama kodu:', d.devCode);
+        setErr(err, d.mailSent === false ? 'SMTP tanımlı değil; e-posta gönderilemedi.' : '');
+        show(ok); ok.textContent = d.message || 'Yeni kod gönderildi.';
+        startResendCooldown(d.waitSeconds || 60);
+      })
+      .catch(function(e){
+        setErr(err, e.message);
+        if (e.wait) startResendCooldown(e.wait); else startResendCooldown(60);
+      });
+  });
+
+  // URL'de verify parametresi varsa doğrulama modunda başla
+  var params = new URLSearchParams(window.location.search);
+  var v = params.get('verify');
+  if (v) {
+    showVerify(v, params.get('email') || '', true);
+  } else {
+    loadCaptcha();
+  }
 })();
 </script>
 </body>

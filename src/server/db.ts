@@ -4,6 +4,7 @@ import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, DbStatus
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { hashPassword, verifyPassword, isHashed, generateOtp, sha256 } from './security';
 
 // =======================================================
 // SQLite tabanlı veri katmanı
@@ -99,7 +100,10 @@ CREATE TABLE IF NOT EXISTS Tables (
   userId TEXT DEFAULT 'admin-1',
   id TEXT PRIMARY KEY,
   number INTEGER NOT NULL,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  section TEXT DEFAULT 'Salon',
+  status TEXT DEFAULT 'empty',
+  group_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS WaiterCalls (
@@ -155,6 +159,19 @@ CREATE TABLE IF NOT EXISTS site_settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+CREATE TABLE IF NOT EXISTS EmailCodes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER DEFAULT 0,
+  consumed INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_emailcodes_user ON EmailCodes (user_id, consumed);
 `;
 
 const SETTINGS_COLUMNS = [
@@ -329,6 +346,9 @@ function ensureInstitutionSchema() {
   if (!userCols.includes('email')) conn.exec('ALTER TABLE Users ADD COLUMN email TEXT');
   if (!userCols.includes('institution_id')) conn.exec('ALTER TABLE Users ADD COLUMN institution_id INTEGER');
   if (!userCols.includes('active')) conn.exec('ALTER TABLE Users ADD COLUMN active INTEGER DEFAULT 1');
+  // Mevcut hesaplar doğrulanmış sayılır (DEFAULT 1); yeni kayıtlar açıkça 0 yazar.
+  if (!userCols.includes('email_verified')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified INTEGER DEFAULT 1');
+  if (!userCols.includes('email_verified_at')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified_at TEXT');
 
   // Varsayılan platform kurumu (mevcut tek-kiracılı veriyi korur)
   let inst = conn.prepare('SELECT * FROM Institutions WHERE user_id = ?').get('admin-1') as any;
@@ -356,10 +376,16 @@ function ensureInstitutionSchema() {
   try {
     conn
       .prepare(
-        "UPDATE RestaurantSettings SET name = ? WHERE userId = 'admin-1' AND (name IS NULL OR name = '' OR name = 'SİDEM Cafe')"
+        "UPDATE RestaurantSettings SET name = ? WHERE userId = 'admin-1' AND (name IS NULL OR name = '' OR name = 'Polimersoft')"
       )
       .run(inst.name);
   } catch { /* yoksay */ }
+
+  // Tables: salon/bölüm, doluluk durumu ve masa birleştirme kolonları
+  const tableCols = (conn.prepare('PRAGMA table_info(Tables)').all() as any[]).map((c) => c.name);
+  if (!tableCols.includes('section')) conn.exec("ALTER TABLE Tables ADD COLUMN section TEXT DEFAULT 'Salon'");
+  if (!tableCols.includes('status')) conn.exec("ALTER TABLE Tables ADD COLUMN status TEXT DEFAULT 'empty'");
+  if (!tableCols.includes('group_id')) conn.exec('ALTER TABLE Tables ADD COLUMN group_id TEXT');
 }
 
 function seedDatabase() {
@@ -625,17 +651,75 @@ export const db = {
 
   async getTables(userId: string = 'admin-1'): Promise<TableItem[]> {
     const rows = conn
-      .prepare('SELECT id, number, name FROM Tables WHERE userId = ? ORDER BY number ASC')
+      .prepare('SELECT id, number, name, section, status, group_id FROM Tables WHERE userId = ? ORDER BY number ASC')
       .all(userId) as any[];
-    return rows.map((r) => ({ id: r.id, number: Number(r.number), name: r.name }));
+    return rows.map((r) => ({
+      id: r.id,
+      number: Number(r.number),
+      name: r.name,
+      section: r.section || 'Salon',
+      status: (r.status === 'occupied' || r.status === 'bill') ? r.status : 'empty',
+      groupId: r.group_id || null,
+    }));
   },
 
   async addTable(table: TableItem, userId: string = 'admin-1'): Promise<TableItem> {
+    const section = String(table.section || 'Salon').slice(0, 60);
+    const status = ['empty', 'occupied', 'bill'].includes(String(table.status)) ? String(table.status) : 'empty';
     conn.prepare(`
-      INSERT INTO Tables (userId, id, number, name) VALUES (@userId, @id, @number, @name)
-      ON CONFLICT(id) DO UPDATE SET number = excluded.number, name = excluded.name
-    `).run({ userId, id: table.id, number: table.number, name: table.name });
-    return table;
+      INSERT INTO Tables (userId, id, number, name, section, status, group_id)
+      VALUES (@userId, @id, @number, @name, @section, @status, @group_id)
+      ON CONFLICT(id) DO UPDATE SET number = excluded.number, name = excluded.name,
+        section = excluded.section, status = excluded.status, group_id = excluded.group_id
+    `).run({
+      userId,
+      id: table.id,
+      number: table.number,
+      name: table.name,
+      section,
+      status,
+      group_id: table.groupId || null,
+    });
+    return { ...table, section, status: status as any, groupId: table.groupId || null };
+  },
+
+  async updateTable(id: string, patch: Partial<TableItem>, userId: string = 'admin-1'): Promise<boolean> {
+    const current = conn.prepare('SELECT * FROM Tables WHERE id = ? AND userId = ?').get(id, userId) as any;
+    if (!current) return false;
+    const name = patch.name !== undefined ? String(patch.name).slice(0, 80) : current.name;
+    const number = patch.number !== undefined ? Number(patch.number) || current.number : current.number;
+    const section = patch.section !== undefined ? String(patch.section).slice(0, 60) : (current.section || 'Salon');
+    const status = patch.status !== undefined && ['empty', 'occupied', 'bill'].includes(String(patch.status))
+      ? String(patch.status)
+      : (current.status || 'empty');
+    const groupId = patch.groupId !== undefined ? (patch.groupId || null) : (current.group_id || null);
+    conn.prepare('UPDATE Tables SET name = ?, number = ?, section = ?, status = ?, group_id = ? WHERE id = ? AND userId = ?')
+      .run(name, number, section, status, groupId, id, userId);
+    return true;
+  },
+
+  async setTableStatus(id: string, status: string, userId: string = 'admin-1'): Promise<boolean> {
+    const st = ['empty', 'occupied', 'bill'].includes(String(status)) ? String(status) : 'empty';
+    const info = conn.prepare('UPDATE Tables SET status = ? WHERE id = ? AND userId = ?').run(st, id, userId);
+    return info.changes > 0;
+  },
+
+  async mergeTables(ids: string[], userId: string = 'admin-1'): Promise<string | null> {
+    const clean = Array.from(new Set((ids || []).map(String).filter(Boolean)));
+    if (clean.length < 2) throw new Error('Birleştirmek için en az 2 masa seçin');
+    const placeholders = clean.map(() => '?').join(',');
+    const rows = conn.prepare(`SELECT id FROM Tables WHERE userId = ? AND id IN (${placeholders})`).all(userId, ...clean) as any[];
+    if (rows.length !== clean.length) throw new Error('Bazı masalar bulunamadı');
+    const groupId = 'g_' + crypto.randomBytes(4).toString('hex');
+    conn.prepare(`UPDATE Tables SET group_id = ? WHERE userId = ? AND id IN (${placeholders})`).run(groupId, userId, ...clean);
+    return groupId;
+  },
+
+  async unmergeTable(id: string, userId: string = 'admin-1'): Promise<boolean> {
+    const row = conn.prepare('SELECT group_id FROM Tables WHERE id = ? AND userId = ?').get(id, userId) as any;
+    if (!row || !row.group_id) return false;
+    conn.prepare('UPDATE Tables SET group_id = NULL WHERE userId = ? AND group_id = ?').run(userId, row.group_id);
+    return true;
   },
 
   async deleteTable(id: string, userId: string = 'admin-1'): Promise<boolean> {
@@ -679,16 +763,38 @@ export const db = {
   },
 
   async authenticate(username: string, pin: string) {
+    const uname = String(username ?? '').trim();
+    if (!uname) return null;
     const u = conn
-      .prepare('SELECT * FROM Users WHERE username = ? AND pin = ? AND COALESCE(active,1) = 1 LIMIT 1')
-      .get(username, pin) as any;
+      .prepare('SELECT * FROM Users WHERE username = ? AND COALESCE(active,1) = 1 LIMIT 1')
+      .get(uname) as any;
+    if (!u) return null;
+    if (!verifyPassword(String(pin ?? ''), String(u.pin ?? ''))) return null;
+    // Eski düz metin parolayı otomatik yükselt
+    if (!isHashed(String(u.pin ?? ''))) {
+      try { conn.prepare('UPDATE Users SET pin = ? WHERE id = ?').run(hashPassword(String(pin)), u.id); } catch { /* yoksay */ }
+    }
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      emailVerified: Number(u.email_verified ?? 1) === 1,
+      institutionId: u.institution_id ?? null,
+    };
+  },
+
+  getUserById(id: string) {
+    const u = conn.prepare('SELECT * FROM Users WHERE id = ?').get(id) as any;
     if (!u) return null;
     return {
       id: u.id,
       username: u.username,
       role: u.role,
       email: u.email ?? null,
+      emailVerified: Number(u.email_verified ?? 1) === 1,
       institutionId: u.institution_id ?? null,
+      active: Number(u.active ?? 1) === 1,
     };
   },
 
@@ -714,7 +820,7 @@ export const db = {
     conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token);
   },
 
-  // ---- Yeni kurum kaydı (7 gün trial) ----
+  // ---- Yeni kurum kaydı (e-posta doğrulanınca 7 gün trial) ----
   register(data: { institutionName: string; name: string; email: string; username: string; pin: string }) {
     const email = String(data.email || '').trim().toLowerCase();
     const username = String(data.username || '').trim();
@@ -727,7 +833,6 @@ export const db = {
     if (conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) {
       throw new Error('Bu kullanıcı adı zaten kullanımda');
     }
-    const p = PACKAGES.trial;
     const code = 'QR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
     const uid = 'u_' + crypto.randomBytes(6).toString('hex');
     const instId = (() => {
@@ -736,20 +841,84 @@ export const db = {
           .prepare('INSERT INTO Institutions (name, code, email, user_id, active) VALUES (?, ?, ?, ?, 1)')
           .run(String(data.institutionName).trim(), code, email, uid);
         const id = Number(info.lastInsertRowid);
+        // Lisans, e-posta doğrulaması tamamlanınca activateTrial ile oluşturulur.
         conn
-          .prepare(
-            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
-          )
-          .run(id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
-        conn
-          .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
-          .run(uid, username, String(data.pin), 'admin', email, id);
+          .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 0)')
+          .run(uid, username, hashPassword(String(data.pin)), 'admin', email, id);
         ensureBlankSettings(uid, String(data.institutionName).trim());
         return id;
       });
       return tx();
     })();
-    return { userId: uid, institutionId: instId, code };
+    return { userId: uid, institutionId: instId, code, email };
+  },
+
+  // ---- E-posta doğrulama kodları ----
+  createVerificationCode(userId: string, email: string): string {
+    const code = generateOtp();
+    const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const tx = conn.transaction(() => {
+      conn.prepare('UPDATE EmailCodes SET consumed = 1 WHERE user_id = ? AND consumed = 0').run(userId);
+      conn
+        .prepare('INSERT INTO EmailCodes (user_id, email, code_hash, expires_at, attempts, consumed) VALUES (?, ?, ?, ?, 0, 0)')
+        .run(userId, String(email || '').toLowerCase(), sha256(`${userId}:${code}`), expires);
+    });
+    tx();
+    return code;
+  },
+
+  // Tekrar gönderme bekleme süresi (saniye). 0 = gönderilebilir.
+  resendWaitSeconds(userId: string): number {
+    const row = conn
+      .prepare('SELECT created_at FROM EmailCodes WHERE user_id = ? ORDER BY id DESC LIMIT 1')
+      .get(userId) as any;
+    if (!row) return 0;
+    const created = new Date(String(row.created_at).replace(' ', 'T') + 'Z').getTime();
+    const elapsed = Math.floor((Date.now() - created) / 1000);
+    return elapsed < 60 ? 60 - elapsed : 0;
+  },
+
+  verifyEmailCode(userId: string, code: string): { ok: boolean; error?: string; user?: any; license?: any } {
+    const user = conn.prepare('SELECT * FROM Users WHERE id = ?').get(userId) as any;
+    if (!user) return { ok: false, error: 'Kullanıcı bulunamadı' };
+    if (Number(user.email_verified ?? 1) === 1) {
+      return { ok: true, user: db.getUserById(userId), license: licenseStatusByUserId(userId) };
+    }
+    const row = conn
+      .prepare('SELECT * FROM EmailCodes WHERE user_id = ? AND consumed = 0 ORDER BY id DESC LIMIT 1')
+      .get(userId) as any;
+    if (!row) return { ok: false, error: 'Aktif doğrulama kodu bulunamadı. Lütfen yeni kod isteyin.' };
+    if (new Date(row.expires_at).getTime() < Date.now()) {
+      return { ok: false, error: 'Doğrulama kodunun süresi doldu. Lütfen yeni kod isteyin.' };
+    }
+    if (Number(row.attempts) >= 5) {
+      return { ok: false, error: 'Çok fazla hatalı deneme. Lütfen yeni kod isteyin.' };
+    }
+    if (sha256(`${userId}:${String(code || '').trim()}`) !== String(row.code_hash)) {
+      conn.prepare('UPDATE EmailCodes SET attempts = attempts + 1 WHERE id = ?').run(row.id);
+      const left = Math.max(0, 5 - (Number(row.attempts) + 1));
+      return { ok: false, error: `Kod hatalı. Kalan deneme: ${left}` };
+    }
+    const tx = conn.transaction(() => {
+      conn.prepare('UPDATE EmailCodes SET consumed = 1 WHERE id = ?').run(row.id);
+      conn.prepare("UPDATE Users SET email_verified = 1, email_verified_at = datetime('now') WHERE id = ?").run(userId);
+    });
+    tx();
+    this.activateTrial(userId);
+    return { ok: true, user: db.getUserById(userId), license: licenseStatusByUserId(userId) };
+  },
+
+  // E-posta doğrulandıktan sonra 7 günlük deneme lisansını oluştur (varsa dokunma)
+  activateTrial(userId: string) {
+    const inst = getInstitutionByUserId(userId);
+    if (!inst) return null;
+    const existing = getLatestLicense(inst.id);
+    if (existing) return existing;
+    const p = PACKAGES.trial;
+    conn
+      .prepare('INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(inst.id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+    return getLatestLicense(inst.id);
   },
 
   // ---- Süper admin: kurumlar ----
@@ -830,8 +999,8 @@ export const db = {
         )
         .run(id, pkgKey, todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
       conn
-        .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
-        .run(uid, username, String(data.adminPin), 'admin', email, id);
+        .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 1)')
+        .run(uid, username, hashPassword(String(data.adminPin)), 'admin', email, id);
       ensureBlankSettings(uid, name);
       return id;
     })();
@@ -878,8 +1047,38 @@ export const db = {
       .prepare('INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
       .run(key, value);
   },
-  getWhatsappConfig() {
+  getSmtpConfig() {
     const get = (k: string) => {
+      const row = conn.prepare('SELECT value FROM site_settings WHERE key = ?').get(k) as any;
+      return row ? String(row.value || '') : '';
+    };
+    const host = get('smtp_host').trim();
+    const port = Number(get('smtp_port')) || 587;
+    const secureRaw = get('smtp_secure');
+    // Açıkça belirtilmemişse 465 portunda SSL varsay
+    const secure = secureRaw === '' ? port === 465 : secureRaw === '1' || secureRaw === 'true';
+    return {
+      host,
+      port,
+      secure,
+      user: get('smtp_user').trim(),
+      pass: get('smtp_pass'),
+      from: get('smtp_from').trim(),
+    };
+  },
+  getSmtpSettings() {
+    const cfg = this.getSmtpConfig();
+    return {
+      smtp_host: cfg.host,
+      smtp_port: cfg.port,
+      smtp_secure: cfg.secure,
+      smtp_user: cfg.user,
+      smtp_from: cfg.from,
+      // Parola asla geri döndürülmez; yalnızca tanımlı olup olmadığı bildirilir.
+      smtp_pass_set: !!cfg.pass,
+    };
+  },
+  getWhatsappConfig() {    const get = (k: string) => {
       const row = conn.prepare('SELECT value FROM site_settings WHERE key = ?').get(k) as any;
       return row ? String(row.value || '') : '';
     };
@@ -959,8 +1158,8 @@ export const db = {
     if (role === 'superadmin') throw new Error('Buradan süper admin oluşturulamaz');
     const uid = 'u_' + crypto.randomBytes(6).toString('hex');
     conn
-      .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
-      .run(uid, username, String(data.pin), role, data.email ? String(data.email).trim().toLowerCase() : null, inst.id);
+      .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 1)')
+      .run(uid, username, hashPassword(String(data.pin)), role, data.email ? String(data.email).trim().toLowerCase() : null, inst.id);
     return { id: uid };
   },
 
@@ -974,7 +1173,7 @@ export const db = {
     }
     const role = data.role !== undefined ? String(data.role) : u.role;
     if (role === 'superadmin') throw new Error('Süper admin rolü verilemez');
-    const pin = data.pin !== undefined && String(data.pin) !== '' ? String(data.pin) : u.pin;
+    const pin = data.pin !== undefined && String(data.pin) !== '' ? hashPassword(String(data.pin)) : u.pin;
     const email = data.email !== undefined ? String(data.email).trim().toLowerCase() : u.email;
     const active = data.active !== undefined ? (data.active ? 1 : 0) : (u.active ?? 1);
     conn.prepare('UPDATE Users SET username = ?, pin = ?, role = ?, email = ?, active = ? WHERE id = ?').run(
@@ -1004,7 +1203,7 @@ export const db = {
     `).run({
       id: user.id,
       username: user.username,
-      pin: user.pin,
+      pin: hashPassword(String(user.pin ?? '')),
       role: user.role ?? 'user',
     });
     return user;

@@ -11,13 +11,13 @@ export interface RegionalPreset {
 
 export const regionalPresets: RegionalPreset[] = [
   {
-    id: 'diyarbakir-sidem',
-    cityName: 'Diyarbakır (SİDEM Cafe)',
+    id: 'diyarbakir',
+    cityName: 'Diyarbakır',
     badge: 'On Gözlü Köprü & Dicle',
     description: 'Tarihi On Gözlü Köprü, Dicle Vadisi, Karacadağ bazaltı ve semaver çayı teması.',
     previewImage: 'https://images.unsplash.com/photo-1568084680786-a84f91d1153c?auto=format&fit=crop&w=600&q=80',
     settings: {
-      name: 'SİDEM Cafe',
+      name: 'Polimersoft',
       slogan: 'Hoş Geldiniz...',
       sloganEn: 'Welcome...',
       sloganKu: 'Hûn bi xêr hatin...',
@@ -35,7 +35,7 @@ export const regionalPresets: RegionalPreset[] = [
         "Efsanevi On Gözlü Köprü'nden adını alan kafemiz, Diyarbakır'ın kadim taş duvarları ile modern lezzet sanatını bir araya getiriyor. Dicle Nehri'nin serin esintisi eşliğinde, yüzyılların geleneksel semaver çay kültürünü, yöresel kahvaltısını ve özel lezzetlerini siz değerli misafirlerimize sunmaktan onur duyuyoruz.",
       phone: '+90 530 588 52 97',
       phoneRaw: '+905305885297',
-      email: 'info@sidemcafe.com',
+      email: 'info@polimersoft.com',
       address: 'Dicle Vadisi, On Gözlü Köprü Yanı, Sur / Diyarbakır',
       googleMapsUrl: 'https://maps.google.com/?q=On+Gözlü+Köprü+Diyarbakir',
       hoursWeekday: '06:00 - 02:00',
@@ -179,7 +179,7 @@ export const regionalPresets: RegionalPreset[] = [
         "İstanbul Boğazı'nın masmavi sularına nazır, tarihi yalı atmosferinde taze çekilmiş nitelikli kahveler, dünya mutfağından seçkin tatlar ve zengin serpme kahvaltı seçenekleriyle unutulmaz bir deneyim sunuyoruz.",
       phone: '+90 212 265 90 90',
       phoneRaw: '+902122659090',
-      email: 'contact@belmondbosphorus.com',
+      email: 'contact@polimersoft.com',
       address: 'Bebek Sahil Yolu No:42, Beşiktaş / İstanbul',
       googleMapsUrl: 'https://maps.google.com/?q=Bebek+Istanbul',
       hoursWeekday: '08:00 - 01:00',

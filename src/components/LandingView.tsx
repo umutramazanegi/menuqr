@@ -166,7 +166,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                   {/* Mock Menu Header */}
                   <div className="h-48 bg-gradient-to-b from-[#e5a962]/20 to-transparent relative p-6 flex flex-col justify-end">
                     <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1514933651103-005eec06c04b?q=80&w=800&auto=format&fit=crop')] bg-cover bg-center opacity-30 mix-blend-overlay" />
-                    <h3 className="font-cinzel text-2xl font-bold relative z-10 text-white">SİDEM Cafe</h3>
+                    <h3 className="font-cinzel text-2xl font-bold relative z-10 text-white">Polimersoft</h3>
                     <p className="text-sm text-[#e5a962] font-semibold relative z-10">{L.mockSpecial}</p>
                   </div>
                   

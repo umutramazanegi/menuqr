@@ -4,6 +4,8 @@ import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
 import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId } from './src/server/db';
+import { createCaptcha, verifyCaptcha, rateLimit, isValidEmail } from './src/server/security';
+import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -14,6 +16,62 @@ async function startServer() {
 
   app.use(cors());
   app.use(express.json({ limit: '10mb' }));
+  app.set('trust proxy', true);
+
+  // ---- Oturum / çerez yardımcıları ----
+  function readCookie(req: express.Request, name: string): string | null {
+    const header = req.headers['cookie'];
+    if (typeof header !== 'string') return null;
+    for (const part of header.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx < 0) continue;
+      if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+    return null;
+  }
+  function getToken(req: express.Request): string | null {
+    const auth = req.headers['authorization'];
+    if (typeof auth === 'string' && auth.startsWith('Bearer ')) return auth.slice(7).trim();
+    return readCookie(req, 'ps_session');
+  }
+  function authUser(req: express.Request): any | null {
+    const token = getToken(req);
+    if (!token) return null;
+    return db.getSessionUser(token) || null;
+  }
+  function setSessionCookie(res: express.Response, token: string) {
+    res.append('Set-Cookie', `ps_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${7 * 86400}`);
+  }
+  function clearSessionCookie(res: express.Response) {
+    res.append('Set-Cookie', 'ps_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+  }
+  function clientIp(req: express.Request): string {
+    return String((req.headers['x-forwarded-for'] as string || '').split(',')[0].trim() || req.ip || 'unknown');
+  }
+  function requireAuth(req: express.Request, res: express.Response): any | null {
+    const u = authUser(req);
+    if (!u) { res.status(401).json({ error: 'Oturum gerekli' }); return null; }
+    return u;
+  }
+  function isSuperRole(user: any): boolean {
+    const role = String(user?.role || '').trim();
+    return role === 'superadmin' || role === 'super_admin';
+  }
+  // İçerik (menü/masa vb.) sahibi kiracı kimliğini oturumdan türetir.
+  // İstemciden gelen ?u parametresi yalnızca yetkili kiracıyla eşleşiyorsa kabul edilir.
+  function contentUserId(req: express.Request, res: express.Response): string | null {
+    const user = requireAuth(req, res);
+    if (!user) return null;
+    const q = String((req.query.u as string) || '');
+    if (isSuperRole(user)) return q || user.id;
+    const inst = getInstitutionByUserId(user.id);
+    const ownerId = inst?.user_id || user.id;
+    if (q && q !== ownerId && q !== user.id) {
+      res.status(403).json({ error: 'Bu kurumun verilerine erişim yetkiniz yok' });
+      return null;
+    }
+    return ownerId;
+  }
 
   // SQLite veritabanını başlat / şemayı doğrula
   initDatabase().catch((e) => {
@@ -22,18 +80,9 @@ async function startServer() {
 
   // Süper admin oturum doğrulama
   function requireSuper(req: express.Request, res: express.Response): any | null {
-    const auth = req.headers['authorization'];
-    if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) {
-      res.status(401).json({ error: 'Oturum gerekli' });
-      return null;
-    }
-    const u = db.getSessionUser(auth.slice(7).trim());
-    if (!u) { res.status(401).json({ error: 'Oturum geçersiz' }); return null; }
-    const role = String(u.role || '').trim();
-    if (role !== 'superadmin' && role !== 'super_admin') {
-      res.status(403).json({ error: 'Yetkisiz' });
-      return null;
-    }
+    const u = authUser(req);
+    if (!u) { res.status(401).json({ error: 'Oturum gerekli' }); return null; }
+    if (!isSuperRole(u)) { res.status(403).json({ error: 'Yetkisiz' }); return null; }
     return u;
   }
 
@@ -44,13 +93,20 @@ async function startServer() {
     if (
       req.path.startsWith('/api/super-admin') ||
       req.path === '/api/register' ||
+      req.path === '/api/verify-email' ||
+      req.path === '/api/resend-code' ||
+      req.path === '/api/contact' ||
+      req.path === '/api/captcha' ||
+      req.path === '/api/waiter-call' ||
       req.path === '/api/admin/login' ||
-      req.path === '/api/logout' ||
-      req.path === '/api/db/reconnect' ||
-      req.path === '/api/db/migrate'
+      req.path === '/api/logout'
     ) return next();
-    const u = ((req.query.u as string) || 'admin-1');
-    const st = licenseStatusByUserId(u);
+    // Oturum yoksa requireAuth ilgili rotada 401 döndürür.
+    const user = authUser(req);
+    if (!user) return next();
+    if (isSuperRole(user)) return next();
+    const targetId = String((req.query.u as string) || user.id);
+    const st = licenseStatusByUserId(targetId);
     if (st.hasInstitution && (st.expired || st.suspended)) {
       return res.status(403).json({
         error: st.suspended ? 'Kurum hesabı askıya alınmış' : 'Lisans süreniz doldu',
@@ -66,6 +122,17 @@ async function startServer() {
   // Health check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Sunucu tarafında doğrulanan CAPTCHA (SVG matematik)
+  app.get('/api/captcha', (req, res) => {
+    try {
+      const c = createCaptcha();
+      // Güvenlik: cevap/ifade JSON'da gönderilmez, yalnızca görsel SVG döner.
+      res.json({ id: c.id, svg: c.svg });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Lisans durumu (panel üst bandı + kilit ekranı için)
@@ -119,12 +186,24 @@ async function startServer() {
     }
   });
 
-  // Yeni kurum kaydı (7 gün ücretsiz deneme)
-  app.post('/api/register', (req, res) => {
+  // Yeni kurum kaydı (e-posta doğrulanınca 7 gün ücretsiz deneme aktive olur)
+  app.post('/api/register', async (req, res) => {
     try {
+      const ip = clientIp(req);
+      const rl = rateLimit(`register:${ip}`, 5, 60 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ error: `Çok fazla kayıt denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
+      }
       const b = req.body || {};
+      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+        return res.status(400).json({ error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş. Lütfen tekrar deneyin.', code: 'CAPTCHA' });
+      }
       if (String(b.pin || '').length < 4) {
         return res.status(400).json({ error: 'Şifre (PIN) en az 4 karakter olmalı' });
+      }
+      if (!isValidEmail(String(b.email || ''))) {
+        return res.status(400).json({ error: 'Geçerli bir e-posta adresi girin' });
       }
       const result = db.register({
         institutionName: String(b.institutionName || ''),
@@ -133,12 +212,92 @@ async function startServer() {
         username: String(b.username || ''),
         pin: String(b.pin || ''),
       });
-      const user = db.authenticate(String(b.username || '').trim(), String(b.pin || ''));
-      const token = db.createSession(result.userId);
-      const license = licenseStatusByUserId(result.userId);
-      res.json({ ok: true, ...result, token, user, license });
+      const code = db.createVerificationCode(result.userId, result.email);
+      const mail = await sendVerificationEmail({
+        to: result.email,
+        code,
+        institutionName: String(b.institutionName || ''),
+      });
+      res.json({
+        ok: true,
+        needsVerification: true,
+        userId: result.userId,
+        email: result.email,
+        institutionCode: result.code,
+        mailSent: !mail.skipped,
+        message: 'Doğrulama kodu e-posta adresinize gönderildi. 10 dakika içinde doğrulayın.',
+        // SMTP tanımlı değilse ve üretim dışı ortamdaysa kodu geliştiriciye göster
+        devCode: process.env.NODE_ENV !== 'production' && mail.skipped ? code : undefined,
+      });
     } catch (err: any) {
       res.status(400).json({ error: err.message });
+    }
+  });
+
+  // E-posta doğrulama kodunu onayla → deneme lisansını aktive et ve oturum aç
+  app.post('/api/verify-email', async (req, res) => {
+    try {
+      const ip = clientIp(req);
+      const rl = rateLimit(`verify:${ip}`, 15, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ error: `Çok fazla doğrulama denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
+      }
+      const b = req.body || {};
+      const userId = String(b.userId || '').trim();
+      const code = String(b.code || '').trim();
+      if (!userId || !/^\d{6}$/.test(code)) {
+        return res.status(400).json({ error: 'Kullanıcı ve 6 haneli kod gerekli' });
+      }
+      const result = db.verifyEmailCode(userId, code);
+      if (!result.ok) return res.status(400).json({ error: result.error || 'Doğrulama başarısız' });
+      const token = db.createSession(userId);
+      setSessionCookie(res, token);
+      const user = result.user;
+      res.json({
+        ok: true,
+        success: true,
+        user,
+        token,
+        license: result.license,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Doğrulama kodunu yeniden gönder (60 sn cooldown)
+  app.post('/api/resend-code', async (req, res) => {
+    try {
+      const ip = clientIp(req);
+      const b = req.body || {};
+      const userId = String(b.userId || '').trim();
+      const user = db.getUserById(userId);
+      if (!user) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+      if (user.emailVerified) return res.status(400).json({ error: 'Bu hesap zaten doğrulanmış' });
+      const wait = db.resendWaitSeconds(userId);
+      if (wait > 0) {
+        res.setHeader('Retry-After', String(wait));
+        return res.status(429).json({ error: `Lütfen ${wait} sn sonra tekrar deneyin.`, waitSeconds: wait });
+      }
+      const rl = rateLimit(`resend:${ip}:${userId}`, 5, 60 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ error: `Çok fazla kod talebi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
+      }
+      if (!user.email) return res.status(400).json({ error: 'Kayıtlı e-posta bulunamadı' });
+      const code = db.createVerificationCode(userId, user.email);
+      const inst = getInstitutionByUserId(userId);
+      const mail = await sendVerificationEmail({ to: user.email, code, institutionName: inst?.name });
+      res.json({
+        ok: true,
+        mailSent: !mail.skipped,
+        waitSeconds: 60,
+        message: 'Yeni doğrulama kodu gönderildi.',
+        devCode: process.env.NODE_ENV !== 'production' && mail.skipped ? code : undefined,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
   });
 
@@ -161,14 +320,35 @@ async function startServer() {
   // Authentication
   app.post('/api/admin/login', async (req, res) => {
     try {
-      const { username, pin } = req.body;
-      const user = await db.authenticate(username, pin);
+      const { username, pin } = req.body || {};
+      const ip = clientIp(req);
+      const rl = rateLimit(`login:${ip}:${String(username || '').toLowerCase()}`, 10, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ success: false, error: `Çok fazla giriş denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.`, code: 'RATE_LIMIT' });
+      }
+      const b = req.body || {};
+      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+        return res.status(400).json({ success: false, error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş.', code: 'CAPTCHA' });
+      }
+      const user = await db.authenticate(String(username || '').trim(), String(pin || ''));
       if (user) {
+        // E-posta doğrulanmamış kurum yöneticileri panele giremez (süper admin hariç)
+        if (user.emailVerified === false && String(user.role) !== 'superadmin') {
+          return res.status(403).json({
+            success: false,
+            code: 'EMAIL_NOT_VERIFIED',
+            userId: user.id,
+            email: user.email,
+            error: 'E-posta adresiniz doğrulanmamış. Lütfen doğrulama kodunu girin.',
+          });
+        }
         const token = db.createSession(user.id);
+        setSessionCookie(res, token);
         const license = licenseStatusByUserId(user.id);
         res.json({ success: true, user, token, license });
       } else {
-        res.status(401).json({ success: false, error: 'Invalid credentials' });
+        res.status(401).json({ success: false, error: 'Kullanıcı adı veya şifre hatalı' });
       }
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -177,8 +357,9 @@ async function startServer() {
 
   app.post('/api/logout', (req, res) => {
     try {
-      const auth = req.headers['authorization'];
-      if (typeof auth === 'string' && auth.startsWith('Bearer ')) db.deleteSession(auth.slice(7).trim());
+      const token = getToken(req);
+      if (token) db.deleteSession(token);
+      clearSessionCookie(res);
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -187,6 +368,7 @@ async function startServer() {
 
   // Users CRUD
   app.get('/api/users', async (req, res) => {
+    if (!requireSuper(req, res)) return;
     try {
       const users = await db.getUsers();
       res.json(users);
@@ -196,6 +378,7 @@ async function startServer() {
   });
 
   app.post('/api/users', async (req, res) => {
+    if (!requireSuper(req, res)) return;
     try {
       const saved = await db.saveUser(req.body);
       res.json(saved);
@@ -205,7 +388,9 @@ async function startServer() {
   });
 
   app.delete('/api/users/:id', async (req, res) => {
+    if (!requireSuper(req, res)) return;
     try {
+      if (req.params.id === 'admin-1') return res.status(400).json({ error: 'Platform sahibi silinemez' });
       await db.deleteUser(req.params.id);
       res.json({ success: true });
     } catch (err: any) {
@@ -235,24 +420,21 @@ async function startServer() {
   ];
   app.put('/api/settings', async (req, res) => {
     try {
-      const auth = req.headers['authorization'];
-      const sessionUser = typeof auth === 'string' && auth.startsWith('Bearer ')
-        ? db.getSessionUser(auth.slice(7).trim())
-        : null;
-      if (!sessionUser) {
-        return res.status(401).json({ error: 'Oturum gerekli' });
-      }
-      const role = String(sessionUser.role || '').trim();
-      const u = (req.query.u as string) || 'admin-1';
+      const sessionUser = requireAuth(req, res);
+      if (!sessionUser) return;
+      const q = String((req.query.u as string) || '');
+      const inst = getInstitutionByUserId(sessionUser.id);
+      const ownerId = inst?.user_id || sessionUser.id;
 
-      if (role === 'superadmin' || role === 'super_admin') {
-        const updated = await db.updateSettings(req.body, u);
+      if (isSuperRole(sessionUser)) {
+        const target = q || sessionUser.id;
+        const updated = await db.updateSettings(req.body, target);
         return res.json(updated);
       }
 
       // Kurum kullanıcısı: yalnızca kendi kurumunun içerik alanlarını düzenleyebilir
-      const targetInst = getInstitutionByUserId(u);
-      if (!targetInst || Number(sessionUser.institution_id) !== Number(targetInst.id)) {
+      if (!inst) return res.status(403).json({ error: 'Kurum bulunamadı' });
+      if (q && q !== ownerId && q !== sessionUser.id) {
         return res.status(403).json({ error: 'Bu kurumun ayarlarını düzenleme yetkiniz yok' });
       }
       const filtered: any = {};
@@ -262,7 +444,7 @@ async function startServer() {
       if (Object.keys(filtered).length === 0) {
         return res.status(400).json({ error: 'Düzenlenebilir alan yok' });
       }
-      const updated = await db.updateSettings(filtered, u);
+      const updated = await db.updateSettings(filtered, ownerId);
       res.json(updated);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -282,7 +464,9 @@ async function startServer() {
 
   app.post('/api/categories', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
+      if (!req.body || !req.body.id || !req.body.name) return res.status(400).json({ error: 'Kategori adı ve kimliği gerekli' });
       const saved = await db.saveCategory(req.body, u);
       res.json(saved);
     } catch (err: any) {
@@ -292,7 +476,8 @@ async function startServer() {
 
   app.put('/api/categories/:id', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       const saved = await db.saveCategory({ ...req.body, id: req.params.id }, u);
       res.json(saved);
     } catch (err: any) {
@@ -302,7 +487,8 @@ async function startServer() {
 
   app.delete('/api/categories/:id', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       await db.deleteCategory(req.params.id, u);
       res.json({ success: true });
     } catch (err: any) {
@@ -323,7 +509,11 @@ async function startServer() {
 
   app.post('/api/items', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
+      if (!req.body || !req.body.id || !req.body.categoryId || !req.body.name) {
+        return res.status(400).json({ error: 'Ürün adı, kimliği ve kategorisi gerekli' });
+      }
       const saved = await db.saveItem(req.body, u);
       res.json(saved);
     } catch (err: any) {
@@ -333,7 +523,8 @@ async function startServer() {
 
   app.put('/api/items/:id', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       const saved = await db.saveItem({ ...req.body, id: req.params.id }, u);
       res.json(saved);
     } catch (err: any) {
@@ -343,8 +534,12 @@ async function startServer() {
 
   app.patch('/api/items/:id/price', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
-      const { price } = req.body;
+      const u = contentUserId(req, res);
+      if (!u) return;
+      const { price } = req.body || {};
+      if (!Number.isFinite(Number(price)) || Number(price) < 0) {
+        return res.status(400).json({ error: 'Geçersiz fiyat' });
+      }
       await db.updateItemPrice(req.params.id, Number(price), u);
       res.json({ success: true, price: Number(price) });
     } catch (err: any) {
@@ -354,7 +549,8 @@ async function startServer() {
 
   app.delete('/api/items/:id', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       await db.deleteItem(req.params.id, u);
       res.json({ success: true });
     } catch (err: any) {
@@ -375,7 +571,9 @@ async function startServer() {
 
   app.post('/api/tables', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
+      if (!req.body || !req.body.id || !req.body.name) return res.status(400).json({ error: 'Masa adı ve kimliği gerekli' });
       const table = await db.addTable(req.body, u);
       res.json(table);
     } catch (err: any) {
@@ -385,7 +583,8 @@ async function startServer() {
 
   app.delete('/api/tables/:id', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       await db.deleteTable(req.params.id, u);
       res.json({ success: true });
     } catch (err: any) {
@@ -393,10 +592,56 @@ async function startServer() {
     }
   });
 
+  app.put('/api/tables/:id', async (req, res) => {
+    try {
+      const u = contentUserId(req, res);
+      if (!u) return;
+      const ok = await db.updateTable(req.params.id, req.body || {}, u);
+      if (!ok) return res.status(404).json({ error: 'Masa bulunamadı' });
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.patch('/api/tables/:id/status', async (req, res) => {
+    try {
+      const u = contentUserId(req, res);
+      if (!u) return;
+      const ok = await db.setTableStatus(req.params.id, String((req.body || {}).status || 'empty'), u);
+      if (!ok) return res.status(404).json({ error: 'Masa bulunamadı' });
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/tables/merge', async (req, res) => {
+    try {
+      const u = contentUserId(req, res);
+      if (!u) return;
+      const groupId = await db.mergeTables((req.body || {}).ids || [], u);
+      res.json({ ok: true, groupId });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/tables/:id/unmerge', async (req, res) => {
+    try {
+      const u = contentUserId(req, res);
+      if (!u) return;
+      const ok = await db.unmergeTable(req.params.id, u);
+      res.json({ ok });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   // QR Code generator helper
   app.get('/api/qr', async (req, res) => {
     try {
-      const text = (req.query.text as string) || 'https://sidem.belmond.com.tr';
+      const text = (req.query.text as string) || 'https://menu.polimersoft.com';
       const qrDataUrl = await QRCode.toDataURL(text, {
         width: 400,
         margin: 2,
@@ -414,9 +659,16 @@ async function startServer() {
   // Waiter Calls
   app.post('/api/waiter-call', async (req, res) => {
     try {
+      const ip = clientIp(req);
+      const rl = rateLimit(`waiter:${ip}`, 12, 60 * 1000);
+      if (!rl.allowed) return res.status(429).json({ error: 'Çok fazla çağrı. Lütfen biraz bekleyin.' });
       const u = (req.query.u as string) || 'admin-1';
-      const { tableNumber, type } = req.body;
-      const call = await db.createWaiterCall(tableNumber || 'Masa Belirsiz', type || 'waiter', u);
+      const { tableNumber, type } = req.body || {};
+      const call = await db.createWaiterCall(
+        String(tableNumber || 'Masa Belirsiz').slice(0, 40),
+        type === 'bill' ? 'bill' : 'waiter',
+        u
+      );
       res.json(call);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -435,7 +687,8 @@ async function startServer() {
 
   app.patch('/api/waiter-calls/:id/complete', async (req, res) => {
     try {
-      const u = (req.query.u as string) || 'admin-1';
+      const u = contentUserId(req, res);
+      if (!u) return;
       await db.completeWaiterCall(req.params.id, u);
       res.json({ success: true });
     } catch (err: any) {
@@ -443,8 +696,41 @@ async function startServer() {
     }
   });
 
+  // İletişim formu (CAPTCHA + rate limit + SMTP)
+  app.post('/api/contact', async (req, res) => {
+    try {
+      const ip = clientIp(req);
+      const rl = rateLimit(`contact:${ip}`, 5, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ error: `Çok fazla mesaj denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
+      }
+      const b = req.body || {};
+      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+        return res.status(400).json({ error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş.', code: 'CAPTCHA' });
+      }
+      const message = String(b.message || '').trim();
+      if (!message || message.length < 2) return res.status(400).json({ error: 'Lütfen mesajınızı yazın.' });
+      if (message.length > 3000) return res.status(400).json({ error: 'Mesaj çok uzun.' });
+      const u = String((req.query.u as string) || 'admin-1');
+      const settings = await db.getSettings(u);
+      const to = String(settings.email || '').trim();
+      if (!isValidEmail(to)) return res.status(400).json({ error: 'İşletmenin iletişim e-postası tanımlı değil.' });
+      const mail = await sendContactEmail({
+        to,
+        name: String(b.name || '').slice(0, 120),
+        message,
+        tenantName: settings.name,
+      });
+      res.json({ ok: true, delivered: !mail.skipped });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Database Management Endpoints
   app.get('/api/db/status', async (req, res) => {
+    if (!requireAuth(req, res)) return;
     try {
       const status = await db.getDbStatus();
       res.json(status);
@@ -454,6 +740,7 @@ async function startServer() {
   });
 
   app.post('/api/db/reconnect', async (req, res) => {
+    if (!requireSuper(req, res)) return;
     try {
       const connected = await initDatabase();
       const status = await db.getDbStatus();
@@ -464,6 +751,7 @@ async function startServer() {
   });
 
   app.post('/api/db/migrate', async (req, res) => {
+    if (!requireSuper(req, res)) return;
     try {
       const result = await db.triggerMigration();
       res.json(result);
@@ -473,6 +761,7 @@ async function startServer() {
   });
 
   app.get('/api/db/schema-sql', (req, res) => {
+    if (!requireSuper(req, res)) return;
     res.json({ sql: DDL_SCHEMA_SQL, config: getDbConfig() });
   });
 
@@ -572,6 +861,7 @@ async function startServer() {
         privacy_policy_text: db.getSiteSetting('privacy_policy_text') || '',
         terms_text: db.getSiteSetting('terms_text') || '',
         resolved: db.getWhatsappConfig(),
+        ...db.getSmtpSettings(),
       });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
@@ -595,8 +885,40 @@ async function startServer() {
           db.setSiteSetting(key, String(b[key]).slice(0, 100000));
         }
       }
-      res.json({ ok: true, resolved: db.getWhatsappConfig() });
+      // SMTP e-posta ayarları
+      if (b.smtp_host !== undefined) db.setSiteSetting('smtp_host', String(b.smtp_host).trim().slice(0, 255));
+      if (b.smtp_port !== undefined) {
+        const port = Number(b.smtp_port);
+        db.setSiteSetting('smtp_port', String(Number.isFinite(port) && port > 0 && port < 65536 ? port : 587));
+      }
+      if (b.smtp_secure !== undefined) db.setSiteSetting('smtp_secure', b.smtp_secure ? '1' : '0');
+      if (b.smtp_user !== undefined) db.setSiteSetting('smtp_user', String(b.smtp_user).trim().slice(0, 255));
+      if (b.smtp_from !== undefined) db.setSiteSetting('smtp_from', String(b.smtp_from).trim().slice(0, 255));
+      // Parola yalnızca yeni değer girildiğinde güncellenir; boş gönderim mevcut parolayı korur.
+      if (b.smtp_pass !== undefined && String(b.smtp_pass) !== '') {
+        db.setSiteSetting('smtp_pass', String(b.smtp_pass).slice(0, 500));
+      }
+      if (b.smtp_clear_pass) db.setSiteSetting('smtp_pass', '');
+      res.json({ ok: true, resolved: db.getWhatsappConfig(), ...db.getSmtpSettings() });
     } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  // SMTP test e-postası gönder (süper admin)
+  app.post('/api/super-admin/smtp-test', async (req, res) => {
+    if (!requireSuper(req, res)) return;
+    try {
+      const to = String((req.body && req.body.to) || '').trim();
+      if (!isValidEmail(to)) return res.status(400).json({ error: 'Geçerli bir alıcı e-postası girin' });
+      const { sendMail } = await import('./src/server/mailer');
+      const r = await sendMail({
+        to,
+        subject: `${BRAND_NAME} • SMTP Test`,
+        html: `<p>Bu bir test e-postasıdır. SMTP ayarlarınız çalışıyor.</p><p>— ${BRAND_NAME}</p>`,
+        text: `Bu bir test e-postasıdır. SMTP ayarlarınız çalışıyor. — ${BRAND_NAME}`,
+      });
+      if (!r.ok) return res.status(400).json({ error: 'SMTP gönderimi başarısız: ' + (r.error || '') });
+      res.json({ ok: true, skipped: !!r.skipped, message: r.skipped ? 'SMTP tanımlı değil (konsola loglandı).' : 'Test e-postası gönderildi.' });
+    } catch (err: any) { res.status(500).json({ error: err.message }); }
   });
 
   // Herkese açık yasal metin içerikleri (süper admin boş bıraktıysa istemci varsayılanı gösterir)

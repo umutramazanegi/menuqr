@@ -1,7 +1,7 @@
 import { Category, MenuItem, RestaurantSettings } from '../types';
 
 export const initialSettings: RestaurantSettings = {
-  name: 'SİDEM Cafe',
+  name: 'Polimersoft',
   slogan: 'Hoş Geldiniz...',
   sloganEn: 'Welcome...',
   sloganKu: 'Hûn bi xêr hatin...',
@@ -23,14 +23,14 @@ export const initialSettings: RestaurantSettings = {
     "Kafe me ya ku navê xwe ji Pira Dehderî ya efsanewî girtiye, dîwarên kevirîn ên qedîm ên Amedê û hunera tama nûjen tîne cem hev. Di bin bayê hênik ê Çemê Dîcleyê de, em serbilind in ku çanda çaya samawerê ya sedsalan û taştêya herêmî pêşkêşî we dikin.",
   phone: '+90 530 588 52 97',
   phoneRaw: '+905305885297',
-  email: 'info@sidemcafe.com',
+  email: 'info@polimersoft.com',
   address: 'Dicle Vadisi, On Gözlü Köprü Yanı, Sur / Diyarbakır',
   googleMapsUrl: 'https://maps.google.com/?q=On+Gözlü+Köprü+Diyarbakir',
   hoursWeekday: '06:00 - 02:00',
   hoursWeekend: '06:00 - 02:00',
   hoursNote: "Dicle'nin sesi eşliğinde, her gün hizmetinizdeyiz.",
-  instagramUrl: 'https://instagram.com/sidemcafe',
-  websiteUrl: 'https://sidem.belmond.com.tr',
+  instagramUrl: 'https://instagram.com/polimersoft',
+  websiteUrl: 'https://menu.polimersoft.com',
   adminPin: '1234',
   themeColor: '#e5a962',
 };

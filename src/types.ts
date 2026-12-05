@@ -78,6 +78,9 @@ export interface TableItem {
   number: number;
   name: string;
   qrCodeUrl?: string;
+  section?: string;
+  status?: 'empty' | 'occupied' | 'bill';
+  groupId?: string | null;
 }
 
 export interface WaiterCall {

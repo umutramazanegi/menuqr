@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Language, RestaurantSettings } from '../types';
-import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode, Send, ShieldCheck } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode, Send, ShieldCheck, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { menuUI } from '../i18n/menu';
 
@@ -18,6 +18,22 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const [formKvkk, setFormKvkk] = useState(false);
   const [formError, setFormError] = useState('');
   const [formSent, setFormSent] = useState(false);
+  const [formBusy, setFormBusy] = useState(false);
+  const [captcha, setCaptcha] = useState<{ id: string; svg: string } | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+
+  const loadCaptcha = async () => {
+    try {
+      const res = await fetch('/api/captcha');
+      if (res.ok) {
+        const data = await res.json();
+        setCaptcha({ id: data.id, svg: data.svg });
+        setCaptchaAnswer('');
+      }
+    } catch (_) { /* yoksay */ }
+  };
+
+  useEffect(() => { loadCaptcha(); }, []);
 
   // Google Maps: kullanıcı link girdiyse onu, yoksa açık adresten otomatik oluştur
   const hasLocation = !!(settings.googleMapsUrl || settings.address);
@@ -31,9 +47,10 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const mapLink = settings.googleMapsUrl
     || (settings.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.address)}` : 'https://maps.google.com');
 
-  const handleContactSubmit = (e: React.FormEvent) => {
+  const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    setFormSent(false);
     if (!formKvkk) {
       setFormError("Devam etmek için KVKK Aydınlatma Metni onayı gereklidir.");
       return;
@@ -42,14 +59,36 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
       setFormError('Lütfen mesajınızı yazın.');
       return;
     }
-    const to = settings.email || '';
-    const subject = encodeURIComponent(`İletişim Formu - ${settings.name || 'QR Menü'}`);
-    const body = encodeURIComponent(`Ad: ${formName || '-'}\n\nMesaj:\n${formMessage}`);
-    window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
-    setFormSent(true);
-    setFormName('');
-    setFormMessage('');
-    setFormKvkk(false);
+    if (!captcha || !captchaAnswer.trim()) {
+      setFormError('Lütfen güvenlik doğrulamasını tamamlayın.');
+      return;
+    }
+    setFormBusy(true);
+    try {
+      const u = new URLSearchParams(window.location.search).get('u') || 'admin-1';
+      const res = await fetch(`/api/contact?u=${encodeURIComponent(u)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formName,
+          message: formMessage,
+          captchaId: captcha.id,
+          captchaAnswer: captchaAnswer.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Mesaj gönderilemedi');
+      setFormSent(true);
+      setFormName('');
+      setFormMessage('');
+      setFormKvkk(false);
+      loadCaptcha();
+    } catch (err: any) {
+      setFormError(err.message || 'Mesaj gönderilemedi');
+      loadCaptcha();
+    } finally {
+      setFormBusy(false);
+    }
   };
 
   const handleShare = async () => {
@@ -258,6 +297,32 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
             placeholder="Mesajınız *"
             className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
           />
+          <div className="flex items-center gap-2.5">
+            <div
+              className="shrink-0 rounded-xl overflow-hidden border border-[#2e2c3d] bg-[#0e0d13] cursor-pointer"
+              onClick={loadCaptcha}
+              title="Yenilemek için tıklayın"
+              dangerouslySetInnerHTML={{ __html: captcha?.svg || '' }}
+            />
+            <div className="relative flex-1">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={captchaAnswer}
+                onChange={(e) => setCaptchaAnswer(e.target.value)}
+                placeholder="Güvenlik sonucu *"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
+              />
+              <button
+                type="button"
+                onClick={loadCaptcha}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#8c847d] hover:text-[#e5a962]"
+                aria-label="Yenile"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
           <label className="flex items-start gap-2 text-[11px] leading-relaxed text-[#9a938c] cursor-pointer">
             <input
               type="checkbox"
@@ -271,13 +336,14 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
             </span>
           </label>
           {formError && <p className="text-[11px] text-red-400">{formError}</p>}
-          {formSent && <p className="text-[11px] text-green-400 inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Talebiniz e-posta uygulamanıza aktarıldı.</p>}
+          {formSent && <p className="text-[11px] text-green-400 inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Mesajınız başarıyla gönderildi. En kısa sürede dönüş yapılacaktır.</p>}
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs transition"
+            disabled={formBusy}
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-60 disabled:cursor-not-allowed text-[#0c0c0e] font-bold text-xs transition"
           >
             <Send className="w-3.5 h-3.5" />
-            Gönder
+            {formBusy ? 'Gönderiliyor…' : 'Gönder'}
           </button>
         </form>
       </div>

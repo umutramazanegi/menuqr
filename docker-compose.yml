@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: qr_menu_sidem
+    container_name: qr_menu_polimersoft
     restart: unless-stopped
     ports:
       - "3000:3000"

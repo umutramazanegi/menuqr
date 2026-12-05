@@ -53,6 +53,16 @@ export function App() {
   const [waiterCalls, setWaiterCalls] = useState<WaiterCall[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Yönetim isteklerinde oturum jetonu
+  const authHeaders = (): Record<string, string> => {
+    try {
+      const token = sessionStorage.getItem('admin_token');
+      return token ? { Authorization: `Bearer ${token}` } : {};
+    } catch {
+      return {};
+    }
+  };
+
   // Navigation & UI State
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [selectedLang, setSelectedLang] = useState<Language>('TR');
@@ -114,13 +124,11 @@ export function App() {
     const updated = { ...settings, ...newSettings };
     setSettings(updated);
     try {
-      let token: string | null = null;
-      try { token = sessionStorage.getItem('admin_token'); } catch (_) {}
       await fetch(`/api/settings?u=${u}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...authHeaders(),
         },
         body: JSON.stringify(updated),
       });
@@ -142,7 +150,7 @@ export function App() {
     try {
       await fetch(`/api/categories?u=${u}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(cat),
       });
     } catch (e) {
@@ -154,7 +162,7 @@ export function App() {
     setCategories((prev) => prev.filter((c) => c.id !== id));
     setItems((prev) => prev.filter((i) => i.categoryId !== id));
     try {
-      await fetch(`/api/categories/${id}?u=${u}`, { method: 'DELETE' });
+      await fetch(`/api/categories/${id}?u=${u}`, { method: 'DELETE', headers: { ...authHeaders() } });
     } catch (e) {
       console.error(e);
     }
@@ -173,7 +181,7 @@ export function App() {
     try {
       await fetch(`/api/items?u=${u}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(item),
       });
     } catch (e) {
@@ -188,7 +196,7 @@ export function App() {
     try {
       await fetch(`/api/items/${id}/price?u=${u}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ price }),
       });
     } catch (e) {
@@ -199,7 +207,7 @@ export function App() {
   const handleDeleteItem = async (id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
     try {
-      await fetch(`/api/items/${id}?u=${u}`, { method: 'DELETE' });
+      await fetch(`/api/items/${id}?u=${u}`, { method: 'DELETE', headers: { ...authHeaders() } });
     } catch (e) {
       console.error(e);
     }
@@ -210,7 +218,7 @@ export function App() {
     try {
       await fetch(`/api/tables?u=${u}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(table),
       });
     } catch (e) {
@@ -221,7 +229,65 @@ export function App() {
   const handleDeleteTable = async (id: string) => {
     setTables((prev) => prev.filter((t) => t.id !== id));
     try {
-      await fetch(`/api/tables/${id}?u=${u}`, { method: 'DELETE' });
+      await fetch(`/api/tables/${id}?u=${u}`, { method: 'DELETE', headers: { ...authHeaders() } });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const refreshTables = async () => {
+    try {
+      const res = await fetch(`/api/tables?u=${u}`);
+      if (res.ok) setTables(await res.json());
+    } catch (_) {}
+  };
+
+  const handleUpdateTable = async (table: TableItem) => {
+    setTables((prev) => prev.map((t) => (t.id === table.id ? { ...t, ...table } : t)));
+    try {
+      await fetch(`/api/tables/${table.id}?u=${u}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(table),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSetTableStatus = async (id: string, status: 'empty' | 'occupied' | 'bill') => {
+    setTables((prev) => prev.map((t) => (t.id === id ? { ...t, status } : t)));
+    try {
+      await fetch(`/api/tables/${id}/status?u=${u}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ status }),
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleMergeTables = async (ids: string[]) => {
+    try {
+      const res = await fetch(`/api/tables/merge?u=${u}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ ids }),
+      });
+      if (res.ok) await refreshTables();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleUnmergeTable = async (id: string) => {
+    try {
+      const res = await fetch(`/api/tables/${id}/unmerge?u=${u}`, {
+        method: 'POST',
+        headers: { ...authHeaders() },
+      });
+      if (res.ok) await refreshTables();
     } catch (e) {
       console.error(e);
     }
@@ -231,7 +297,7 @@ export function App() {
     try {
       const res = await fetch(`/api/waiter-call?u=${new URLSearchParams(window.location.search).get('u') || 'admin-1'}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ tableNumber: tableNum, type }),
       });
       if (res.ok) {
@@ -248,7 +314,7 @@ export function App() {
       prev.map((c) => (c.id === id ? { ...c, status: 'completed' } : c))
     );
     try {
-      await fetch(`/api/waiter-calls/${id}/complete?u=${u}`, { method: 'PATCH' });
+      await fetch(`/api/waiter-calls/${id}/complete?u=${u}`, { method: 'PATCH', headers: { ...authHeaders() } });
     } catch (e) {
       console.error(e);
     }
@@ -398,6 +464,10 @@ export function App() {
           onDeleteItem={handleDeleteItem}
           onAddTable={handleAddTable}
           onDeleteTable={handleDeleteTable}
+          onUpdateTable={handleUpdateTable}
+          onSetTableStatus={handleSetTableStatus}
+          onMergeTables={handleMergeTables}
+          onUnmergeTable={handleUnmergeTable}
           onCompleteWaiterCall={handleCompleteWaiterCall}
           onClose={() => {
             setIsAdminOpen(false);

@@ -223,6 +223,37 @@
           </div>
         </div>
       </div>
+
+      <!-- SMTP E-posta Gönderim Ayarları -->
+      <div class="card" style="margin-top:16px">
+        <div class="toolbar">
+          <div class="title">SMTP E-posta Gönderim Ayarları</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn small" id="smtpTestBtn">Test E-postası Gönder</button>
+            <button class="btn primary small" id="saveSmtpBtn">SMTP Kaydet</button>
+          </div>
+        </div>
+        <div class="formgrid" style="padding:16px">
+          <div class="field full" style="grid-column:1/-1;display:block">
+            <p class="muted" style="font-size:12px;margin:0 0 10px">
+              Kayıt sırasında gönderilen 6 haneli e-posta doğrulama kodları bu SMTP ayarları üzerinden iletilir.
+              SMTP tanımlı değilse kod güvenli şekilde sunucu konsoluna loglanır.
+            </p>
+          </div>
+          <div class="field"><label>SMTP Sunucu (host)</label><input id="smtp_host" placeholder="mail.polimersoft.com" /></div>
+          <div class="field"><label>Port</label><input id="smtp_port" placeholder="587" inputmode="numeric" /></div>
+          <div class="field"><label>Kullanıcı Adı</label><input id="smtp_user" placeholder="no-reply@polimersoft.com" autocomplete="off" /></div>
+          <div class="field"><label>Parola</label><input id="smtp_pass" type="password" placeholder="••••••••" autocomplete="new-password" /><span class="muted" style="font-size:11px">Boş bırakırsanız mevcut parola korunur.</span></div>
+          <div class="field full"><label>Gönderen (From)</label><input id="smtp_from" placeholder="Polimersoft &lt;no-reply@polimersoft.com&gt;" /></div>
+          <div class="field full" style="flex-direction:row;align-items:center;gap:8px">
+            <input id="smtp_secure" type="checkbox" style="width:18px;height:18px" />
+            <label for="smtp_secure" style="margin:0">SSL/TLS (465 portu için işaretleyin; 587 için boş bırakın)</label>
+          </div>
+          <div class="field full">
+            <div id="smtpStatus" class="muted" style="font-size:12px"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -615,6 +646,15 @@
       document.getElementById('legal_cookie').value=d.cookie_policy_text||'';
       document.getElementById('legal_privacy').value=d.privacy_policy_text||'';
       document.getElementById('legal_terms').value=d.terms_text||'';
+      document.getElementById('smtp_host').value=d.smtp_host||'';
+      document.getElementById('smtp_port').value=d.smtp_port||587;
+      document.getElementById('smtp_user').value=d.smtp_user||'';
+      document.getElementById('smtp_from').value=d.smtp_from||'';
+      document.getElementById('smtp_secure').checked=!!d.smtp_secure;
+      document.getElementById('smtp_pass').value='';
+      document.getElementById('smtpStatus').textContent = d.smtp_pass_set
+        ? 'Parola tanımlı. Değiştirmek için yeni parola girin.'
+        : 'Parola tanımlı değil.';
       legalStatus();
       waPreview();
     }).catch(function(e){toast('Ayarlar yüklenemedi: '+e.message,'err')});
@@ -651,6 +691,32 @@
     api('/api/super-admin/site-settings',{method:'POST',body:JSON.stringify(body)})
       .then(function(){toast('Yasal metinler kaydedildi','ok');legalStatus();})
       .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+
+  document.getElementById('saveSmtpBtn').addEventListener('click',function(){
+    var body={
+      smtp_host:document.getElementById('smtp_host').value,
+      smtp_port:document.getElementById('smtp_port').value,
+      smtp_user:document.getElementById('smtp_user').value,
+      smtp_pass:document.getElementById('smtp_pass').value,
+      smtp_from:document.getElementById('smtp_from').value,
+      smtp_secure:document.getElementById('smtp_secure').checked
+    };
+    api('/api/super-admin/site-settings',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){
+        document.getElementById('smtp_pass').value='';
+        document.getElementById('smtpStatus').textContent = d.smtp_pass_set ? 'Parola tanımlı.' : 'Parola tanımlı değil.';
+        toast('SMTP ayarları kaydedildi','ok');
+      }).catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+  document.getElementById('smtpTestBtn').addEventListener('click',function(){
+    var to=prompt('Test e-postası gönderilecek adres:','');
+    if(!to)return;
+    var btn=document.getElementById('smtpTestBtn');btn.disabled=true;
+    api('/api/super-admin/smtp-test',{method:'POST',body:JSON.stringify({to:to})})
+      .then(function(d){toast(d.message||'Test e-postası gönderildi','ok');})
+      .catch(function(e){toast('Hata: '+e.message,'err');})
+      .finally(function(){btn.disabled=false;});
   });
 
   // Modal helpers
