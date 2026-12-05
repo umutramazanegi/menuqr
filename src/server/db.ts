@@ -140,8 +140,6 @@ CREATE TABLE IF NOT EXISTS Licenses (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_licenses_active ON Licenses (institution_id, status, start_date, end_date);
-
 CREATE TABLE IF NOT EXISTS Sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -460,6 +458,10 @@ function ensureInstitutionSchema() {
       conn.prepare('UPDATE Licenses SET max_items = ?, max_categories = ?, max_tables = ? WHERE package = ?')
         .run(p.maxItems, p.maxCategories, p.maxTables, key);
     }
+  } catch { /* yoksay */ }
+  // status/max_tables kolonları eklendikten SONRA index oluştur (sıralama kritik).
+  try {
+    conn.exec('CREATE INDEX IF NOT EXISTS idx_licenses_active ON Licenses (institution_id, status, start_date, end_date)');
   } catch { /* yoksay */ }
   normalizeLicenses();
 }
