@@ -340,6 +340,28 @@
   </div>
 </div>
 
+<!-- Kurum silme onay modali -->
+<div class="modal" id="delInstModal">
+  <div class="box">
+    <h3>Kurumu Sil <button class="btn small ghost" data-close>✕</button></h3>
+    <div style="padding:18px">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div style="flex-shrink:0;width:40px;height:40px;border-radius:12px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;display:flex;align-items:center;justify-content:center;font-size:20px">!</div>
+        <div>
+          <p style="margin:0 0 6px;font-size:14px;font-weight:700" id="delInstName"></p>
+          <p class="muted" style="margin:0;font-size:12.5px;line-height:1.55">
+            Bu kurumun <strong>TÜM verileri</strong> (kullanıcılar, ürünler, kategoriler, masalar, lisans) kalıcı olarak silinecek. Bu işlem geri alınamaz.
+          </p>
+        </div>
+      </div>
+      <div class="actions" style="padding:18px 0 0">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="button" class="btn danger" id="delInstConfirmBtn">Kalıcı Olarak Sil</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Kullanıcı modal -->
 <div class="modal" id="userModal">
   <div class="box">
@@ -464,14 +486,20 @@
         .catch(function(e){toast('Hata: '+e.message,'err')});
     }
     if(act==='delInst'){
-      var typed=prompt(inst.name+' kurumu ve TÜM verileri (kullanıcılar, ürünler, kategoriler, lisans) kalıcı olarak silinecek.\n\nOnaylamak için kurum kodunu yazın: '+inst.code);
-      if(typed==null)return;
-      if(String(typed).trim()!==String(inst.code).trim()){toast('Kurum kodu eşleşmedi, silinmedi','err');return}
-      api('/api/super-admin/institution/'+id,{method:'DELETE'})
-        .then(function(){toast('Kurum silindi','ok');loadInstitutions();loadUsers();loadRequests()})
-        .catch(function(e){toast('Hata: '+e.message,'err')});
+      pendingDeleteId=id;
+      document.getElementById('delInstName').textContent=inst.name+' ('+inst.code+')';
+      openModal('delInstModal');
     }
   }
+  var pendingDeleteId=null;
+  document.getElementById('delInstConfirmBtn').addEventListener('click',function(){
+    if(!pendingDeleteId)return;
+    var btn=this;btn.disabled=true;btn.textContent='Siliniyor…';
+    api('/api/super-admin/institution/'+pendingDeleteId,{method:'DELETE'})
+      .then(function(){toast('Kurum silindi','ok');closeModal('delInstModal');loadInstitutions();loadUsers();loadRequests()})
+      .catch(function(e){toast('Hata: '+e.message,'err')})
+      .finally(function(){btn.disabled=false;btn.textContent='Kalıcı Olarak Sil';pendingDeleteId=null});
+  });
 
   // Uzat
   function currentMode(){
