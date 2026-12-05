@@ -73,6 +73,14 @@
     <form id="loginForm" style="display:flex;flex-direction:column;gap:10px">
       <div class="field"><label>Kullanıcı adı</label><input id="loginUser" autocomplete="username" required /></div>
       <div class="field"><label>Şifre (PIN)</label><input id="loginPin" type="password" autocomplete="current-password" required /></div>
+      <div class="field">
+        <label>Güvenlik Doğrulaması</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div id="loginCaptcha" title="Yenilemek için tıklayın" style="border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#0e0d13;cursor:pointer;flex-shrink:0;display:flex"></div>
+          <input id="loginCaptchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" autocomplete="off" required style="flex:1;min-width:0" />
+          <button type="button" class="btn small ghost" id="loginCaptchaRefresh" title="Yenile">⟳</button>
+        </div>
+      </div>
       <button class="btn primary" type="submit" style="justify-content:center;padding:11px">Giriş</button>
       <div id="loginErr" class="muted" style="color:#fca5a5;font-size:12px;display:none"></div>
     </form>
@@ -367,15 +375,28 @@
   function showLogin(){document.getElementById('loginView').classList.remove('hidden');document.getElementById('panelView').classList.add('hidden')}
   function showPanel(){document.getElementById('loginView').classList.add('hidden');document.getElementById('panelView').classList.remove('hidden')}
 
+  // CAPTCHA
+  var captchaId='';
+  function loadCaptcha(cb){
+    fetch('/api/captcha',{headers:{'Accept':'application/json'}}).then(function(r){return r.json()}).then(function(d){
+      captchaId=d.id;document.getElementById('loginCaptcha').innerHTML=d.svg||'';document.getElementById('loginCaptchaAnswer').value='';
+      if(cb)cb();
+    }).catch(function(){});
+  }
+  document.getElementById('loginCaptcha').addEventListener('click',function(){loadCaptcha()});
+  document.getElementById('loginCaptchaRefresh').addEventListener('click',function(){loadCaptcha()});
+
   // Login
   document.getElementById('loginForm').addEventListener('submit',function(ev){
     ev.preventDefault();
     var err=document.getElementById('loginErr');err.style.display='none';
-    api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value})})
+    var capAns=document.getElementById('loginCaptchaAnswer').value.trim();
+    if(!captchaId||!capAns){err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.';err.style.display='block';loadCaptcha();return}
+    api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value,captchaId:captchaId,captchaAnswer:capAns})})
       .then(function(d){
         if(!d.user||(d.user.role!=='superadmin'&&d.user.role!=='super_admin')){throw new Error('Bu hesap süper admin değil')}
         setToken(d.token);bootPanel();
-      }).catch(function(e){err.textContent=e.message;err.style.display='block'});
+      }).catch(function(e){err.textContent=e.message;err.style.display='block';loadCaptcha()});
   });
   document.getElementById('logoutBtn').addEventListener('click',function(){api('/api/logout',{method:'POST'}).catch(function(){});clearToken();showLogin()});
 
@@ -774,7 +795,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('.modal'),function(m){m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('open')})});
 
   // Başlat
-  if(token())bootPanel();else showLogin();
+  if(token())bootPanel();else {showLogin();loadCaptcha();}
 })();
 </script>
 </body>
