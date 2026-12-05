@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { SiteLang } from '../i18n/site';
 import { COOKIE_KEY } from './CookieConsent';
+import { buildSupportMessage, waUrl } from '../utils/whatsapp';
 
 const SUPPORT_LABELS: Record<SiteLang, string> = {
   TR: 'WhatsApp Destek',
@@ -9,9 +10,6 @@ const SUPPORT_LABELS: Record<SiteLang, string> = {
   RU: 'Поддержка WhatsApp',
   AR: 'دعم واتساب',
 };
-
-const FALLBACK_NUMBER = '905000000000';
-const DEFAULT_MESSAGE = 'Merhaba, Polimersoft hakkında bilgi almak istiyorum.';
 
 interface Props {
   lang: SiteLang;
@@ -54,8 +52,11 @@ export const WhatsAppSupport: React.FC<Props> = ({ lang }) => {
     };
   }, []);
 
-  const dial = number || FALLBACK_NUMBER;
-  const href = `https://wa.me/${dial}?text=${encodeURIComponent(DEFAULT_MESSAGE)}`;
+  const message = buildSupportMessage({
+    lang,
+    url: typeof window !== 'undefined' ? window.location.href : '',
+  });
+  const href = waUrl(number, message);
   const label = SUPPORT_LABELS[lang] || SUPPORT_LABELS.TR;
   const rtl = lang === 'AR';
 

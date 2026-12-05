@@ -4,6 +4,7 @@ import { motion, useScroll, useTransform } from 'motion/react';
 import { SiteLang, SITE_LANGS, siteUI } from '../i18n/site';
 import { openCookieSettings } from './CookieConsent';
 import { WhatsAppSupport } from './WhatsAppSupport';
+import { buildPlanLeadMessage, newLeadRef, waUrl } from '../utils/whatsapp';
 
 interface LandingProps {
   onOpenAdmin: () => void;
@@ -17,18 +18,23 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
   const P = L.pricing;
   const rtl = lang === 'AR';
   const [waNumber, setWaNumber] = React.useState<string>('');
+  const leadRef = React.useRef<string>(newLeadRef());
   React.useEffect(() => {
     fetch('/api/whatsapp')
       .then((r) => r.json())
       .then((d) => setWaNumber((d?.number || '').replace(/[^\d]/g, '')))
       .catch(() => {});
   }, []);
-  const waLink = (plan: string) => {
-    const msg = encodeURIComponent(
-      `${P.contact} — ${plan}`
-    );
-    const num = waNumber || '905000000000';
-    return `https://wa.me/${num}?text=${msg}`;
+  const waLink = (plan: { key: string; name: string; period: string }) => {
+    const message = buildPlanLeadMessage({
+      lang,
+      planKey: plan.key,
+      planName: plan.name,
+      planPeriod: plan.period,
+      ref: leadRef.current,
+      url: typeof window !== 'undefined' ? window.location.href : '',
+    });
+    return waUrl(waNumber, message);
   };
   const { scrollY } = useScroll();
   const y1 = useTransform(scrollY, [0, 1000], [0, 200]);
@@ -323,7 +329,7 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                     </a>
                   ) : (
                     <a
-                      href={waLink(plan.name)}
+                      href={waLink(plan)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition ${
