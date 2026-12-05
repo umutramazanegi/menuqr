@@ -782,7 +782,9 @@ async function startServer() {
         String(b.package || 'monthly'),
         b.days != null ? Number(b.days) : undefined,
         b.maxItems,
-        b.maxCategories
+        b.maxCategories,
+        b.mode === 'upgrade' ? 'upgrade' : 'extend',
+        !!b.carryOver
       );
       res.json({ ok: true, ...result });
     } catch (err: any) { res.status(400).json({ error: err.message }); }

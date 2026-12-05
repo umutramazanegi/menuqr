@@ -135,8 +135,11 @@ CREATE TABLE IF NOT EXISTS Licenses (
   max_items INTEGER,
   max_categories INTEGER,
   note TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_licenses_active ON Licenses (institution_id, status, start_date, end_date);
 
 CREATE TABLE IF NOT EXISTS Sessions (
   token TEXT PRIMARY KEY,
@@ -288,13 +291,15 @@ export function getInstitutionByUserId(userId: string) {
 }
 export function getLatestLicense(institutionId: number) {
   return conn
-    .prepare('SELECT * FROM Licenses WHERE institution_id = ? ORDER BY end_date DESC, id DESC LIMIT 1')
+    .prepare('SELECT * FROM Licenses WHERE institution_id = ? ORDER BY id DESC LIMIT 1')
     .get(institutionId) as any | undefined;
 }
 export function getActiveLicense(institutionId: number, onDate = todayStr()) {
+  // Aynı kuruma ait birden fazla kayıt olsa bile yalnızca tek bir 'active'
+  // ve tarih aralığı bugünü kapsayan lisans döner.
   return conn
     .prepare(
-      'SELECT * FROM Licenses WHERE institution_id = ? AND start_date <= ? AND end_date >= ? ORDER BY start_date DESC, id DESC LIMIT 1'
+      "SELECT * FROM Licenses WHERE institution_id = ? AND status = 'active' AND start_date <= ? AND end_date >= ? ORDER BY end_date DESC, id DESC LIMIT 1"
     )
     .get(institutionId, onDate, onDate) as any | undefined;
 }
@@ -314,7 +319,10 @@ export function licenseStatusByUserId(userId: string) {
       packageName: null as string | null,
     };
   }
-  const lic = getLatestLicense(inst.id);
+  // Önce gerçekten aktif (status='active' + tarih aralığı) lisansı kullan;
+  // yoksa en son kaydı (süresi dolmuş olabilir) durum hesabı için değerlendir.
+  const activeLic = getActiveLicense(inst.id);
+  const lic = activeLic || getLatestLicense(inst.id);
   const suspended = !inst.active;
   if (!lic) {
     return {
@@ -386,6 +394,33 @@ function ensureInstitutionSchema() {
   if (!tableCols.includes('section')) conn.exec("ALTER TABLE Tables ADD COLUMN section TEXT DEFAULT 'Salon'");
   if (!tableCols.includes('status')) conn.exec("ALTER TABLE Tables ADD COLUMN status TEXT DEFAULT 'empty'");
   if (!tableCols.includes('group_id')) conn.exec('ALTER TABLE Tables ADD COLUMN group_id TEXT');
+
+  // Licenses: status kolonu + tek aktif lisans normalizasyonu
+  const licCols = (conn.prepare('PRAGMA table_info(Licenses)').all() as any[]).map((c) => c.name);
+  if (!licCols.includes('status')) conn.exec("ALTER TABLE Licenses ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  normalizeLicenses();
+}
+
+// Aynı kurumda aynı anda yalnızca tek 'active' lisans kalmasını garanti eder.
+// Süresi geçmiş aktifleri 'expired', çakışan diğer aktifleri 'superseded' yapar.
+function normalizeLicenses() {
+  const today = todayStr();
+  try {
+    const insts = conn.prepare('SELECT DISTINCT institution_id FROM Licenses').all() as any[];
+    const tx = conn.transaction(() => {
+      for (const row of insts) {
+        const id = row.institution_id;
+        conn.prepare("UPDATE Licenses SET status = 'expired' WHERE institution_id = ? AND status = 'active' AND end_date < ?").run(id, today);
+        const actives = conn.prepare(
+          "SELECT id FROM Licenses WHERE institution_id = ? AND status = 'active' AND start_date <= ? AND end_date >= ? ORDER BY end_date DESC, id DESC"
+        ).all(id, today, today) as any[];
+        for (let i = 1; i < actives.length; i++) {
+          conn.prepare("UPDATE Licenses SET status = 'superseded' WHERE id = ?").run(actives[i].id);
+        }
+      }
+    });
+    tx();
+  } catch (_) { /* yoksay */ }
 }
 
 function seedDatabase() {
@@ -950,9 +985,18 @@ export const db = {
     });
   },
 
-  extendLicense(institutionId: number, pkgKey: string, days?: number, maxItems?: number | null, maxCategories?: number | null) {
+  extendLicense(
+    institutionId: number,
+    pkgKey: string,
+    days?: number,
+    maxItems?: number | null,
+    maxCategories?: number | null,
+    mode: 'extend' | 'upgrade' = 'extend',
+    carryOver: boolean = false
+  ) {
     const inst = conn.prepare('SELECT id FROM Institutions WHERE id = ?').get(institutionId);
     if (!inst) throw new Error('Kurum yok');
+
     let d: number; let mi: number | null; let mc: number | null; let name: string;
     if (pkgKey === 'custom') {
       d = Math.max(1, Number(days) || 30);
@@ -965,16 +1009,85 @@ export const db = {
       d = days && days > 0 ? days : p.days;
       mi = p.maxItems; mc = p.maxCategories; name = pkgKey;
     }
-    const cur = getLatestLicense(institutionId);
-    const stillCovered = cur && daysBetweenStr(todayStr(), cur.end_date) >= 0;
-    const start = stillCovered ? addDaysStr(cur.end_date, 1) : todayStr();
-    const end = addDaysStr(start, d);
-    conn
-      .prepare(
-        'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      )
-      .run(institutionId, name, start, end, mi, mc, null);
-    return { startDate: start, endDate: end };
+
+    const today = todayStr();
+    const current = getActiveLicense(institutionId, today);
+
+    // Tüm işlem tek bir transaction içinde: aynı anda iki aktif lisans oluşamaz.
+    const result = conn.transaction(() => {
+      if (current) {
+        const currentEnd = String(current.end_date);
+
+        // Senaryo B — Mevcut lisans hâlâ aktif
+        if (mode === 'extend') {
+          // Aynı paketi uzat: mevcut bitişin ÜZERİNE ekle, limitler aynı kalır.
+          const newEnd = addDaysStr(currentEnd, d);
+          conn
+            .prepare("UPDATE Licenses SET end_date = ?, note = 'extended', status = 'active' WHERE id = ?")
+            .run(newEnd, current.id);
+          return {
+            mode: 'extend',
+            startDate: current.start_date,
+            endDate: newEnd,
+            package: current.package,
+            maxItems: current.max_items,
+            maxCategories: current.max_categories,
+            status: 'active',
+            carriedDays: 0,
+          };
+        }
+
+        // Paket yükselt: eski aktif lisansı anında devre dışı bırak.
+        const remaining = Math.max(0, daysBetweenStr(today, currentEnd));
+        conn
+          .prepare("UPDATE Licenses SET status = 'superseded', note = ? WHERE id = ?")
+          .run('superseded by upgrade', current.id);
+        // Güvenlik: aynı kurumdaki başka aktif kayıt varsa onları da kapat.
+        conn
+          .prepare("UPDATE Licenses SET status = 'superseded' WHERE institution_id = ? AND id != ? AND status = 'active'")
+          .run(institutionId, current.id);
+        const totalDays = d + (carryOver ? remaining : 0);
+        const end = addDaysStr(today, totalDays);
+        conn
+          .prepare(
+            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .run(institutionId, name, today, end, mi, mc, carryOver && remaining > 0 ? `upgrade +${remaining}g devir` : 'upgrade', 'active');
+        return {
+          mode: 'upgrade',
+          startDate: today,
+          endDate: end,
+          package: name,
+          maxItems: mi,
+          maxCategories: mc,
+          status: 'active',
+          carriedDays: carryOver ? remaining : 0,
+        };
+      }
+
+      // Senaryo A — Süre dolmuş ya da hiç lisans yok: bugünden yeni lisans.
+      conn
+        .prepare("UPDATE Licenses SET status = 'expired' WHERE institution_id = ? AND status = 'active'")
+        .run(institutionId);
+      const end = addDaysStr(today, d);
+      conn
+        .prepare(
+          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .run(institutionId, name, today, end, mi, mc, 'new period', 'active');
+      return {
+        mode: 'new',
+        startDate: today,
+        endDate: end,
+        package: name,
+        maxItems: mi,
+        maxCategories: mc,
+        status: 'active',
+        carriedDays: 0,
+      };
+    })();
+
+    return result;
   },
 
   createInstitution(data: { name: string; email: string; phone?: string; adminName: string; adminUsername: string; adminPin: string; package?: string }) {

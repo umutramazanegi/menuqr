@@ -275,6 +275,24 @@
           <option value="custom">Özel gün sayısı</option>
         </select>
       </div>
+      <div class="field full">
+        <label>İşlem Türü</label>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+          <label style="display:flex;align-items:flex-start;gap:8px;text-transform:none;letter-spacing:normal;font-weight:400;font-size:13px;color:#e7e3df;cursor:pointer">
+            <input type="radio" name="ex_mode" value="extend" checked style="width:16px;height:16px;margin-top:2px;accent-color:#e5a962" />
+            <span><strong>Mevcut sürenin bitimine ekle (Uzat)</strong><span class="muted" style="display:block;font-size:11px">Mevcut bitiş tarihinin üzerine seçilen paket günü eklenir; paket limitleri aynı kalır.</span></span>
+          </label>
+          <label style="display:flex;align-items:flex-start;gap:8px;text-transform:none;letter-spacing:normal;font-weight:400;font-size:13px;color:#e7e3df;cursor:pointer">
+            <input type="radio" name="ex_mode" value="upgrade" style="width:16px;height:16px;margin-top:2px;accent-color:#e5a962" />
+            <span><strong>Eski paketi sonlandır ve yeni paketi bugünden başlat (Paket Yükselt)</strong><span class="muted" style="display:block;font-size:11px">Mevcut aktif lisans anında "superseded" yapılır; çakışma olmadan tek aktif lisans başlar.</span></span>
+          </label>
+        </div>
+        <span class="muted" id="ex_modeHint" style="font-size:11px;margin-top:6px"></span>
+      </div>
+      <div class="field full" id="carryWrap" style="display:none;flex-direction:row;align-items:center;gap:8px">
+        <input type="checkbox" id="ex_carry" style="width:18px;height:18px;accent-color:#e5a962" />
+        <label for="ex_carry" style="margin:0;text-transform:none;letter-spacing:normal;font-weight:400;font-size:13px">Eski paketten kalan günleri yeni paketin üzerine ekle (opsiyonel)</label>
+      </div>
       <div class="field"><label>Özel gün (opsiyonel)</label><input id="ex_days" type="number" min="1" placeholder="Örn. 45" /></div>
       <div class="field"><label>Maks. Ürün (boş=sınırsız)</label><input id="ex_items" type="number" min="1" placeholder="Sınırsız" /></div>
       <div class="field"><label>Maks. Kategori (boş=sınırsız)</label><input id="ex_cats" type="number" min="1" placeholder="Sınırsız" /></div>
@@ -435,24 +453,54 @@
   }
 
   // Uzat
+  function currentMode(){
+    var el=document.querySelector('input[name="ex_mode"]:checked');
+    return el?el.value:'extend';
+  }
+  function syncModeUI(){
+    var mode=currentMode();
+    document.getElementById('carryWrap').style.display = (mode==='upgrade')?'flex':'none';
+    var hint=document.getElementById('ex_modeHint');
+    var info=document.getElementById('ex_instName').getAttribute('data-active');
+    if(mode==='upgrade'){
+      hint.textContent='Aktif lisans kapatılır ve seçilen paket bugünden itibaren tek aktif lisans olarak başlar.';
+    }else{
+      hint.textContent = (info==='1')
+        ? 'Aktif lisansın bitiş tarihi üzerine eklenir; iki aktif lisans oluşmaz.'
+        : 'Aktif lisans yok (süre dolmuş/yeni). Yeni lisans bugünden başlatılır.';
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="ex_mode"]'),function(r){r.addEventListener('change',syncModeUI)});
   function openExtend(inst){
     document.getElementById('ex_inst').value=inst.id;
-    document.getElementById('ex_instName').textContent=inst.name+' • mevcut bitiş: '+(inst.endDate||'-');
+    var nameEl=document.getElementById('ex_instName');
+    nameEl.textContent=inst.name+' • mevcut bitiş: '+(inst.endDate||'-')+(inst.daysLeft!=null?(' • kalan: '+inst.daysLeft+' gün'):'');
+    nameEl.setAttribute('data-active', inst.level && inst.level!=='expired' ? '1' : '0');
+    document.querySelector('input[name="ex_mode"][value="extend"]').checked=true;
+    document.getElementById('ex_carry').checked=false;
     document.getElementById('ex_pkg').value='monthly';
     document.getElementById('ex_days').value='';
     document.getElementById('ex_items').value='';
     document.getElementById('ex_cats').value='';
+    syncModeUI();
     openModal('extendModal');
   }
   document.getElementById('extendForm').addEventListener('submit',function(ev){
     ev.preventDefault();
     var pkg=document.getElementById('ex_pkg').value;
+    var mode=currentMode();
     var body={institutionId:Number(document.getElementById('ex_inst').value),package:pkg,
+      mode:mode,
+      carryOver:(mode==='upgrade')?document.getElementById('ex_carry').checked:false,
       days:document.getElementById('ex_days').value?Number(document.getElementById('ex_days').value):undefined,
       maxItems:document.getElementById('ex_items').value||undefined,
       maxCategories:document.getElementById('ex_cats').value||undefined};
     api('/api/super-admin/extend',{method:'POST',body:JSON.stringify(body)})
-      .then(function(d){toast('Lisans uzatıldı. Yeni bitiş: '+d.endDate,'ok');closeModal('extendModal');loadInstitutions()})
+      .then(function(d){
+        var label = d.mode==='extend' ? 'Süre uzatıldı' : (d.mode==='upgrade' ? 'Paket yükseltildi' : 'Yeni lisans oluşturuldu');
+        var extra = d.carriedDays ? (' (+'+d.carriedDays+' gün devir)') : '';
+        toast(label+'. Yeni bitiş: '+d.endDate+extra,'ok');closeModal('extendModal');loadInstitutions();
+      })
       .catch(function(e){toast('Hata: '+e.message,'err')});
   });
 
