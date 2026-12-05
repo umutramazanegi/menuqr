@@ -3,6 +3,7 @@ import { ChefHat, QrCode, Smartphone, BarChart3, ShieldCheck, ArrowRight, Star, 
 import { motion, useScroll, useTransform } from 'motion/react';
 import { SiteLang, SITE_LANGS, siteUI } from '../i18n/site';
 import { openCookieSettings } from './CookieConsent';
+import { WhatsAppSupport } from './WhatsAppSupport';
 
 interface LandingProps {
   onOpenAdmin: () => void;
@@ -475,6 +476,9 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
           </div>
         </footer>
       </div>
+
+      {/* Sabit WhatsApp Destek Butonu */}
+      <WhatsAppSupport lang={lang} />
     </div>
   );
 };
