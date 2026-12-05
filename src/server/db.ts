@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS Licenses (
   end_date TEXT NOT NULL,
   max_items INTEGER,
   max_categories INTEGER,
+  max_tables INTEGER,
   note TEXT,
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT DEFAULT (datetime('now'))
@@ -261,16 +262,54 @@ function rowToItem(r: any): MenuItem {
 }
 
 // =======================================================
-// Lisans paketleri (menuqr: limitler = ürün / kategori)
+// Lisans paketleri
+// Limitler yalnızca projede gerçekten olan içerikler üzerinden:
+// ürün / kategori / masa. (KDS, stok, reçete, Excel, rapor yok.)
 // =======================================================
 export type PackageKey = 'trial' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual';
-export const PACKAGES: Record<PackageKey, { name: string; days: number; maxItems: number | null; maxCategories: number | null }> = {
-  trial: { name: 'Deneme', days: 7, maxItems: 500, maxCategories: 100 },
-  monthly: { name: 'Aylık', days: 30, maxItems: 3000, maxCategories: 500 },
-  quarterly: { name: '3 Aylık', days: 90, maxItems: 10000, maxCategories: 2000 },
-  semi_annual: { name: '6 Aylık', days: 180, maxItems: 25000, maxCategories: 5000 },
-  annual: { name: 'Yıllık', days: 365, maxItems: null, maxCategories: null },
+export interface PackageDef {
+  name: string;
+  days: number;
+  maxItems: number | null;
+  maxCategories: number | null;
+  maxTables: number | null;
+}
+export const PACKAGES: Record<PackageKey, PackageDef> = {
+  trial: { name: 'Deneme', days: 7, maxItems: 10, maxCategories: 5, maxTables: 5 },
+  monthly: { name: 'Aylık', days: 30, maxItems: 60, maxCategories: 15, maxTables: 20 },
+  quarterly: { name: '3 Aylık', days: 90, maxItems: 150, maxCategories: 30, maxTables: 50 },
+  semi_annual: { name: '6 Aylık', days: 180, maxItems: 400, maxCategories: 60, maxTables: 120 },
+  annual: { name: 'Yıllık', days: 365, maxItems: null, maxCategories: null, maxTables: null },
 };
+
+// Paket bazlı özellik kilitleri — SADECE projede var olan modüller.
+export interface PackageFeatures {
+  multilang: boolean;       // Çok dilli müşteri QR menüsü (TR/EN/KU)
+  branding: boolean;        // Tema & marka / logo özelleştirme
+  salon: boolean;           // Salon & masa haritası (durum, birleştirme, taşıma)
+  waiter: boolean;          // Garson & hesap çağrısı
+  prioritySupport: boolean; // Öncelikli WhatsApp destek
+  vipSupport: boolean;      // 7/24 VIP destek
+}
+const PACKAGE_RANK: Record<PackageKey, number> = { trial: 0, monthly: 1, quarterly: 2, semi_annual: 3, annual: 4 };
+
+export function packageFeatures(pkgKey?: string | null): PackageFeatures {
+  const rank = PACKAGE_RANK[(pkgKey as PackageKey)] ?? 0;
+  return {
+    multilang: rank >= PACKAGE_RANK.quarterly,
+    branding: rank >= PACKAGE_RANK.monthly,
+    salon: rank >= PACKAGE_RANK.monthly,
+    waiter: rank >= PACKAGE_RANK.semi_annual,
+    prioritySupport: rank >= PACKAGE_RANK.quarterly,
+    vipSupport: rank >= PACKAGE_RANK.annual,
+  };
+}
+
+export function packageLimits(pkgKey?: string | null) {
+  const p = PACKAGES[(pkgKey as PackageKey)] || PACKAGES.trial;
+  return { maxItems: p.maxItems, maxCategories: p.maxCategories, maxTables: p.maxTables };
+}
+
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -315,8 +354,9 @@ export function licenseStatusByUserId(userId: string) {
       hasInstitution: false, institution: null, license: null, active: null,
       expired: false, suspended: false, daysLeft: null as number | null,
       level: 'none' as 'ok' | 'warn' | 'expired' | 'none',
-      maxItems: null as number | null, maxCategories: null as number | null,
-      packageName: null as string | null,
+      maxItems: null as number | null, maxCategories: null as number | null, maxTables: null as number | null,
+      packageName: null as string | null, packageKey: null as string | null,
+      features: packageFeatures(null),
     };
   }
   // Önce gerçekten aktif (status='active' + tarih aralığı) lisansı kullan;
@@ -328,12 +368,14 @@ export function licenseStatusByUserId(userId: string) {
     return {
       hasInstitution: true, institution: inst, license: null, active: null,
       expired: true, suspended, daysLeft: 0,
-      level: 'expired' as const, maxItems: null, maxCategories: null, packageName: null,
+      level: 'expired' as const, maxItems: null, maxCategories: null, maxTables: null,
+      packageName: null, packageKey: null, features: packageFeatures(null),
     };
   }
   const daysLeft = daysBetweenStr(todayStr(), lic.end_date);
   const expired = daysLeft < 0;
   const level: 'ok' | 'warn' | 'expired' = expired ? 'expired' : daysLeft <= 5 ? 'warn' : 'ok';
+  const limits = packageLimits(lic.package);
   return {
     hasInstitution: true,
     institution: inst,
@@ -343,9 +385,12 @@ export function licenseStatusByUserId(userId: string) {
     suspended,
     daysLeft,
     level,
-    maxItems: lic.max_items,
-    maxCategories: lic.max_categories,
+    maxItems: lic.max_items != null ? lic.max_items : limits.maxItems,
+    maxCategories: lic.max_categories != null ? lic.max_categories : limits.maxCategories,
+    maxTables: (lic as any).max_tables != null ? (lic as any).max_tables : limits.maxTables,
     packageName: PACKAGES[lic.package as PackageKey]?.name || lic.package,
+    packageKey: lic.package as string,
+    features: packageFeatures(lic.package),
   };
 }
 
@@ -368,9 +413,9 @@ function ensureInstitutionSchema() {
     const p = PACKAGES.annual;
     conn
       .prepare(
-        'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
+        'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables) VALUES (?, ?, ?, ?, ?, ?, ?)'
       )
-      .run(instId, 'annual', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+      .run(instId, 'annual', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories, p.maxTables);
     conn.prepare("UPDATE Users SET institution_id = ?, email = COALESCE(email, 'admin@polimersoft.com') WHERE id = 'admin-1'").run(instId);
     inst = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(instId);
   }
@@ -398,6 +443,24 @@ function ensureInstitutionSchema() {
   // Licenses: status kolonu + tek aktif lisans normalizasyonu
   const licCols = (conn.prepare('PRAGMA table_info(Licenses)').all() as any[]).map((c) => c.name);
   if (!licCols.includes('status')) conn.exec("ALTER TABLE Licenses ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  if (!licCols.includes('max_tables')) conn.exec('ALTER TABLE Licenses ADD COLUMN max_tables INTEGER');
+  // Eski kayıtlarda max_tables boşsa paket tanımından doldur
+  try {
+    const missing = conn.prepare('SELECT id, package FROM Licenses WHERE max_tables IS NULL').all() as any[];
+    for (const r of missing) {
+      const lim = packageLimits(r.package);
+      conn.prepare('UPDATE Licenses SET max_tables = ? WHERE id = ?').run(lim.maxTables, r.id);
+    }
+  } catch { /* yoksay */ }
+  // Bilinen paketlerin limitlerini güncel (gerçekçi) tanımla senkronize et.
+  // 'custom' paketlere dokunulmaz.
+  try {
+    for (const key of Object.keys(PACKAGES) as PackageKey[]) {
+      const p = PACKAGES[key];
+      conn.prepare('UPDATE Licenses SET max_items = ?, max_categories = ?, max_tables = ? WHERE package = ?')
+        .run(p.maxItems, p.maxCategories, p.maxTables, key);
+    }
+  } catch { /* yoksay */ }
   normalizeLicenses();
 }
 
@@ -596,8 +659,15 @@ export const db = {
     return merged as RestaurantSettings;
   },
 
-  async getCategories(userId: string = 'admin-1'): Promise<Category[]> {
-    const rows = conn
+  // Paket limit kontrolü için içerik sayımı
+  countContent(userId: string = 'admin-1') {
+    const items = (conn.prepare('SELECT COUNT(*) c FROM MenuItems WHERE userId = ?').get(userId) as any).c;
+    const categories = (conn.prepare('SELECT COUNT(*) c FROM Categories WHERE userId = ?').get(userId) as any).c;
+    const tables = (conn.prepare('SELECT COUNT(*) c FROM Tables WHERE userId = ?').get(userId) as any).c;
+    return { items, categories, tables };
+  },
+
+  async getCategories(userId: string = 'admin-1'): Promise<Category[]> {    const rows = conn
       .prepare('SELECT * FROM Categories WHERE userId = ? ORDER BY "order" ASC')
       .all(userId) as any[];
     return rows.map(rowToCategory);
@@ -951,8 +1021,8 @@ export const db = {
     if (existing) return existing;
     const p = PACKAGES.trial;
     conn
-      .prepare('INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(inst.id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+      .prepare('INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(inst.id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories, p.maxTables);
     return getLatestLicense(inst.id);
   },
 
@@ -997,17 +1067,18 @@ export const db = {
     const inst = conn.prepare('SELECT id FROM Institutions WHERE id = ?').get(institutionId);
     if (!inst) throw new Error('Kurum yok');
 
-    let d: number; let mi: number | null; let mc: number | null; let name: string;
+    let d: number; let mi: number | null; let mc: number | null; let mt: number | null; let name: string;
     if (pkgKey === 'custom') {
       d = Math.max(1, Number(days) || 30);
       mi = maxItems != null && String(maxItems) !== '' ? Number(maxItems) : null;
       mc = maxCategories != null && String(maxCategories) !== '' ? Number(maxCategories) : null;
+      mt = null;
       name = 'custom';
     } else {
       const p = PACKAGES[pkgKey as PackageKey];
       if (!p) throw new Error('Geçersiz paket');
       d = days && days > 0 ? days : p.days;
-      mi = p.maxItems; mc = p.maxCategories; name = pkgKey;
+      mi = p.maxItems; mc = p.maxCategories; mt = p.maxTables; name = pkgKey;
     }
 
     const today = todayStr();
@@ -1050,9 +1121,9 @@ export const db = {
         const end = addDaysStr(today, totalDays);
         conn
           .prepare(
-            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           )
-          .run(institutionId, name, today, end, mi, mc, carryOver && remaining > 0 ? `upgrade +${remaining}g devir` : 'upgrade', 'active');
+          .run(institutionId, name, today, end, mi, mc, mt, carryOver && remaining > 0 ? `upgrade +${remaining}g devir` : 'upgrade', 'active');
         return {
           mode: 'upgrade',
           startDate: today,
@@ -1060,6 +1131,7 @@ export const db = {
           package: name,
           maxItems: mi,
           maxCategories: mc,
+          maxTables: mt,
           status: 'active',
           carriedDays: carryOver ? remaining : 0,
         };
@@ -1072,9 +1144,9 @@ export const db = {
       const end = addDaysStr(today, d);
       conn
         .prepare(
-          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables, note, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
-        .run(institutionId, name, today, end, mi, mc, 'new period', 'active');
+        .run(institutionId, name, today, end, mi, mc, mt, 'new period', 'active');
       return {
         mode: 'new',
         startDate: today,
@@ -1082,6 +1154,7 @@ export const db = {
         package: name,
         maxItems: mi,
         maxCategories: mc,
+        maxTables: mt,
         status: 'active',
         carriedDays: 0,
       };
@@ -1108,9 +1181,9 @@ export const db = {
       const id = Number(info.lastInsertRowid);
       conn
         .prepare(
-          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories) VALUES (?, ?, ?, ?, ?, ?)'
+          'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables) VALUES (?, ?, ?, ?, ?, ?, ?)'
         )
-        .run(id, pkgKey, todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories);
+        .run(id, pkgKey, todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories, p.maxTables);
       conn
         .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 1)')
         .run(uid, username, hashPassword(String(data.adminPin)), 'admin', email, id);

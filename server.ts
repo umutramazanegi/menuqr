@@ -73,6 +73,57 @@ async function startServer() {
     return ownerId;
   }
 
+  // ---- Paket limit & özellik yardımcıları ----
+  const LIMIT_MESSAGES: Record<string, string> = {
+    items: 'Paket limitinize ulaştınız. Daha fazla ürün eklemek için üst pakete geçmek için bizimle iletişime geçin.',
+    categories: 'Paket limitinize ulaştınız. Daha fazla kategori eklemek için üst pakete geçmek için bizimle iletişime geçin.',
+    tables: 'Paket limitinize ulaştınız. Daha fazla masa eklemek için üst pakete geçmek için bizimle iletişime geçin.',
+  };
+  function limitForKind(st: any, kind: string): number | null {
+    if (kind === 'items') return st.maxItems;
+    if (kind === 'categories') return st.maxCategories;
+    if (kind === 'tables') return st.maxTables;
+    return null;
+  }
+  // Oluşturma sırasında limit kontrolü. Mevcut kaydın güncellenmesi engellenmez.
+  function enforceLimit(res: express.Response, ownerId: string, kind: 'items' | 'categories' | 'tables'): boolean {
+    const st = licenseStatusByUserId(ownerId);
+    if (!st.hasInstitution) return true; // eski/bağımsız kurumlar kilitlenmez
+    const max = limitForKind(st, kind);
+    if (max == null) return true; // sınırsız
+    const counts = db.countContent(ownerId);
+    const current = kind === 'items' ? counts.items : kind === 'categories' ? counts.categories : counts.tables;
+    if (current >= max) {
+      res.status(403).json({
+        error: LIMIT_MESSAGES[kind] || 'Paket limitinize ulaştınız.',
+        code: 'LIMIT_REACHED',
+        kind,
+        limit: max,
+        current,
+        packageName: st.packageName,
+      });
+      return false;
+    }
+    return true;
+  }
+  function featureAllowed(ownerId: string, feature: 'multilang' | 'branding' | 'salon' | 'waiter' | 'prioritySupport' | 'vipSupport'): boolean {
+    const st = licenseStatusByUserId(ownerId);
+    if (!st.hasInstitution) return true;
+    return !!st.features?.[feature];
+  }
+  function enforceFeature(res: express.Response, ownerId: string, feature: 'multilang' | 'branding' | 'salon' | 'waiter' | 'prioritySupport' | 'vipSupport', label: string): boolean {
+    if (featureAllowed(ownerId, feature)) return true;
+    const st = licenseStatusByUserId(ownerId);
+    res.status(403).json({
+      error: `Bu özellik mevcut paketinizde (${st.packageName || '-'}) kapalı. Paket yükseltmek için bizimle iletişime geçin.`,
+      code: 'FEATURE_LOCKED',
+      feature,
+      label,
+      packageName: st.packageName,
+    });
+    return false;
+  }
+
   // SQLite veritabanını başlat / şemayı doğrula
   initDatabase().catch((e) => {
     console.warn('[SQLite Initial Connect]', e.message);
@@ -311,7 +362,17 @@ async function startServer() {
         db.getItems(u),
         db.getTables(u),
       ]);
-      res.json({ settings, categories, items, tables });
+      const st = licenseStatusByUserId(u);
+      const license = {
+        packageKey: st.packageKey,
+        packageName: st.packageName,
+        maxItems: st.maxItems,
+        maxCategories: st.maxCategories,
+        maxTables: st.maxTables,
+        features: st.features,
+        counts: { items: items.length, categories: categories.length, tables: tables.length },
+      };
+      res.json({ settings, categories, items, tables, license });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -467,6 +528,8 @@ async function startServer() {
       const u = contentUserId(req, res);
       if (!u) return;
       if (!req.body || !req.body.id || !req.body.name) return res.status(400).json({ error: 'Kategori adı ve kimliği gerekli' });
+      const existing = (await db.getCategories(u)).some((c: any) => c.id === req.body.id);
+      if (!existing && !enforceLimit(res, u, 'categories')) return;
       const saved = await db.saveCategory(req.body, u);
       res.json(saved);
     } catch (err: any) {
@@ -514,6 +577,8 @@ async function startServer() {
       if (!req.body || !req.body.id || !req.body.categoryId || !req.body.name) {
         return res.status(400).json({ error: 'Ürün adı, kimliği ve kategorisi gerekli' });
       }
+      const existing = (await db.getItems(u)).some((i: any) => i.id === req.body.id);
+      if (!existing && !enforceLimit(res, u, 'items')) return;
       const saved = await db.saveItem(req.body, u);
       res.json(saved);
     } catch (err: any) {
@@ -574,6 +639,8 @@ async function startServer() {
       const u = contentUserId(req, res);
       if (!u) return;
       if (!req.body || !req.body.id || !req.body.name) return res.status(400).json({ error: 'Masa adı ve kimliği gerekli' });
+      const existing = (await db.getTables(u)).some((t: any) => t.id === req.body.id);
+      if (!existing && !enforceLimit(res, u, 'tables')) return;
       const table = await db.addTable(req.body, u);
       res.json(table);
     } catch (err: any) {
@@ -596,6 +663,7 @@ async function startServer() {
     try {
       const u = contentUserId(req, res);
       if (!u) return;
+      if (!enforceFeature(res, u, 'salon', 'Salon & Masa Haritası')) return;
       const ok = await db.updateTable(req.params.id, req.body || {}, u);
       if (!ok) return res.status(404).json({ error: 'Masa bulunamadı' });
       res.json({ success: true });
@@ -608,6 +676,7 @@ async function startServer() {
     try {
       const u = contentUserId(req, res);
       if (!u) return;
+      if (!enforceFeature(res, u, 'salon', 'Salon & Masa Haritası')) return;
       const ok = await db.setTableStatus(req.params.id, String((req.body || {}).status || 'empty'), u);
       if (!ok) return res.status(404).json({ error: 'Masa bulunamadı' });
       res.json({ success: true });
@@ -620,6 +689,7 @@ async function startServer() {
     try {
       const u = contentUserId(req, res);
       if (!u) return;
+      if (!enforceFeature(res, u, 'salon', 'Salon & Masa Haritası')) return;
       const groupId = await db.mergeTables((req.body || {}).ids || [], u);
       res.json({ ok: true, groupId });
     } catch (err: any) {
@@ -631,6 +701,7 @@ async function startServer() {
     try {
       const u = contentUserId(req, res);
       if (!u) return;
+      if (!enforceFeature(res, u, 'salon', 'Salon & Masa Haritası')) return;
       const ok = await db.unmergeTable(req.params.id, u);
       res.json({ ok });
     } catch (err: any) {
@@ -663,6 +734,7 @@ async function startServer() {
       const rl = rateLimit(`waiter:${ip}`, 12, 60 * 1000);
       if (!rl.allowed) return res.status(429).json({ error: 'Çok fazla çağrı. Lütfen biraz bekleyin.' });
       const u = (req.query.u as string) || 'admin-1';
+      if (!enforceFeature(res, u, 'waiter', 'Garson & Hesap Çağrısı')) return;
       const { tableNumber, type } = req.body || {};
       const call = await db.createWaiterCall(
         String(tableNumber || 'Masa Belirsiz').slice(0, 40),

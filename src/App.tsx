@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, Language } from './types';
+import { Category, MenuItem, RestaurantSettings, TableItem, WaiterCall, Language, LicenseInfo } from './types';
 import { Navbar } from './components/Navbar';
 import { BottomNav, TabType } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
@@ -51,6 +51,7 @@ export function App() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [tables, setTables] = useState<TableItem[]>([]);
   const [waiterCalls, setWaiterCalls] = useState<WaiterCall[]>([]);
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Yönetim isteklerinde oturum jetonu
@@ -66,6 +67,13 @@ export function App() {
   // Navigation & UI State
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [selectedLang, setSelectedLang] = useState<Language>('TR');
+
+  // Çok dilli müşteri menüsü pakette kapalıysa dili Türkçe'ye sabitle
+  useEffect(() => {
+    if (licenseInfo && licenseInfo.features && !licenseInfo.features.multilang) {
+      setSelectedLang('TR');
+    }
+  }, [licenseInfo]);
   const [selectedCategoryForMenu, setSelectedCategoryForMenu] = useState<string | undefined>(undefined);
   const [tableNumber, setTableNumber] = useState<string | null>(null);
 
@@ -94,6 +102,7 @@ export function App() {
         if (Array.isArray(data.categories)) setCategories(data.categories);
         if (Array.isArray(data.items)) setItems(data.items);
         if (Array.isArray(data.tables)) setTables(data.tables);
+        if (data.license) setLicenseInfo(data.license as LicenseInfo);
       }
     } catch (err) {
       console.warn('API load failed, using local initial data:', err);
@@ -363,6 +372,8 @@ export function App() {
         onOpenAdmin={() => setIsAdminOpen(true)}
         onOpenWaiterCall={() => setIsWaiterCallOpen(true)}
         pendingCallsCount={pendingCallsCount}
+        allowMultiLang={licenseInfo ? licenseInfo.features.multilang : true}
+        allowWaiter={licenseInfo ? licenseInfo.features.waiter : true}
       />
 
       {/* Main Tab Views */}
@@ -456,6 +467,7 @@ export function App() {
           items={items}
           tables={tables}
           waiterCalls={waiterCalls}
+          licenseInfo={licenseInfo}
           onUpdateSettings={handleUpdateSettings}
           onSaveCategory={handleSaveCategory}
           onDeleteCategory={handleDeleteCategory}

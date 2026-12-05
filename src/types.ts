@@ -105,3 +105,22 @@ export interface DbStatus {
 }
 
 export type Language = 'TR' | 'EN' | 'KU';
+
+export interface PackageFeatures {
+  multilang: boolean;
+  branding: boolean;
+  salon: boolean;
+  waiter: boolean;
+  prioritySupport: boolean;
+  vipSupport: boolean;
+}
+
+export interface LicenseInfo {
+  packageKey: string | null;
+  packageName: string | null;
+  maxItems: number | null;
+  maxCategories: number | null;
+  maxTables: number | null;
+  features: PackageFeatures;
+  counts?: { items: number; categories: number; tables: number };
+}

@@ -10,6 +10,108 @@ export const SITE_LANGS: { code: SiteLang; label: string; flag: string }[] = [
 
 export type LegalSlug = 'kvkk' | 'cerez-politikasi' | 'gizlilik-politikasi' | 'kullanim-kosullari';
 
+// =======================================================
+// Paket özellik/limit üreticileri
+// Yalnızca projede GERÇEKTEN var olan modüller kullanılır:
+// QR menü, ürün/kategori, tema, salon haritası, garson/hesap çağrısı,
+// çok dilli menü (TR/EN/KU) ve destek. KDS/stok/reçete/Excel/rapor YOK.
+// =======================================================
+export type PlanKey = 'trial' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual';
+type FeatKey = 'qr' | 'content' | 'branding' | 'salon' | 'waiter' | 'multilang' | 'support';
+
+const PLAN_RANK: Record<PlanKey, number> = { trial: 0, monthly: 1, quarterly: 2, semi_annual: 3, annual: 4 };
+const FEAT_MIN: Record<FeatKey, number> = {
+  qr: 0, content: 0, branding: 1, salon: 1, waiter: 3, multilang: 2, support: 2,
+};
+
+const FEATURE_LABELS: Record<SiteLang, Record<FeatKey, string>> = {
+  TR: {
+    qr: 'Dijital QR Menü & Masa QR Kodu',
+    content: 'Ürün & Kategori Yönetimi',
+    branding: 'Tema & Marka Özelleştirme',
+    salon: 'Salon & Masa Haritası',
+    waiter: 'Garson & Hesap Çağrısı',
+    multilang: 'Çok Dilli Menü (TR/EN/KU)',
+    support: 'Öncelikli WhatsApp Destek',
+  },
+  EN: {
+    qr: 'Digital QR Menu & Table QR Code',
+    content: 'Item & Category Management',
+    branding: 'Theme & Branding',
+    salon: 'Floor & Table Map',
+    waiter: 'Waiter & Bill Call',
+    multilang: 'Multilingual Menu (TR/EN/KU)',
+    support: 'Priority WhatsApp Support',
+  },
+  DE: {
+    qr: 'Digitale QR-Karte & Tisch-QR-Code',
+    content: 'Artikel- & Kategorienverwaltung',
+    branding: 'Theme & Branding',
+    salon: 'Saal- & Tischplan',
+    waiter: 'Kellner- & Rechnungsruf',
+    multilang: 'Mehrsprachige Karte (TR/EN/KU)',
+    support: 'Priorisierter WhatsApp-Support',
+  },
+  RU: {
+    qr: 'Цифровое QR-меню и QR стола',
+    content: 'Управление позициями и категориями',
+    branding: 'Тема и брендинг',
+    salon: 'Карта зала и столов',
+    waiter: 'Вызов официанта и счёт',
+    multilang: 'Многоязычное меню (TR/EN/KU)',
+    support: 'Приоритетная поддержка WhatsApp',
+  },
+  AR: {
+    qr: 'قائمة QR الرقمية وQR الطاولة',
+    content: 'إدارة الأصناف والفئات',
+    branding: 'السمة والعلامة التجارية',
+    salon: 'خريطة الصالة والطاولات',
+    waiter: 'نداء النادل والفاتورة',
+    multilang: 'قائمة متعددة اللغات (TR/EN/KU)',
+    support: 'دعم واتساب ذو أولوية',
+  },
+};
+
+const VIP_LABEL: Record<SiteLang, string> = {
+  TR: '7/24 VIP Destek',
+  EN: '24/7 VIP Support',
+  DE: '24/7 VIP-Support',
+  RU: 'VIP-поддержка 24/7',
+  AR: 'دعم VIP على مدار الساعة',
+};
+
+const PLAN_LIMITS: Record<PlanKey, { items: number | null; categories: number | null; tables: number | null }> = {
+  trial: { items: 10, categories: 5, tables: 5 },
+  monthly: { items: 60, categories: 15, tables: 20 },
+  quarterly: { items: 150, categories: 30, tables: 50 },
+  semi_annual: { items: 400, categories: 60, tables: 120 },
+  annual: { items: null, categories: null, tables: null },
+};
+
+const LIMIT_WORDS: Record<SiteLang, { items: string; categories: string; tables: string; unlimited: string }> = {
+  TR: { items: 'ürün', categories: 'kategori', tables: 'masa', unlimited: 'Sınırsız' },
+  EN: { items: 'items', categories: 'categories', tables: 'tables', unlimited: 'Unlimited' },
+  DE: { items: 'Artikel', categories: 'Kategorien', tables: 'Tische', unlimited: 'Unbegrenzt' },
+  RU: { items: 'позиций', categories: 'категорий', tables: 'столов', unlimited: 'Без ограничений' },
+  AR: { items: 'أصناف', categories: 'فئات', tables: 'طاولات', unlimited: 'غير محدود' },
+};
+
+export function planLimitLabel(lang: SiteLang, plan: PlanKey): string {
+  const lim = PLAN_LIMITS[plan];
+  const w = LIMIT_WORDS[lang];
+  if (lim.items == null) return `${w.unlimited} ${w.items} · ${w.categories} · ${w.tables}`;
+  return `${lim.items} ${w.items} · ${lim.categories} ${w.categories} · ${lim.tables} ${w.tables}`;
+}
+
+export function planFeatureRows(lang: SiteLang, plan: PlanKey): { label: string; included: boolean }[] {
+  const rank = PLAN_RANK[plan];
+  const keys: FeatKey[] = ['qr', 'content', 'branding', 'salon', 'waiter', 'multilang', 'support'];
+  return keys.map((k) => ({
+    label: k === 'support' && plan === 'annual' ? VIP_LABEL[lang] : FEATURE_LABELS[lang][k],
+    included: rank >= FEAT_MIN[k],
+  }));
+}
+
 export const LEGAL_SLUGS: LegalSlug[] = ['kvkk', 'cerez-politikasi', 'gizlilik-politikasi', 'kullanim-kosullari'];
 
 export interface SiteUIStrings {
@@ -102,7 +204,8 @@ export interface SiteUIStrings {
         price: string;
         period: string;
         desc: string;
-        features: string[];
+        limits: string;
+        features: { label: string; included: boolean }[];
         cta: string;
       }[];
     };
@@ -215,11 +318,11 @@ export interface SiteUIStrings {
         features: 'Neler dahil',
         note: 'Fiyatlar bilgilendirme amaçlıdır. Güncel fiyat ve kampanyalar için WhatsApp üzerinden iletişime geçin.',
         plans: [
-          { key: 'trial', name: 'Deneme', price: '0 ₺', period: '7 gün', desc: 'Ürünleri ve paneli keşfedin', features: ['7 gün tam erişim', '500 ürün · 100 kategori', 'Masa & QR kodlar', 'Kredi kartı gerekmez'], cta: 'WhatsApp ile Bilgi Al' },
-          { key: 'monthly', name: 'Aylık', price: 'Bize Sorun', period: '/ay', desc: 'Küçük işletmeler için esnek', features: ['30 gün lisans', '3.000 ürün · 500 kategori', 'Garson & hesap çağrısı', 'Çok dilli menü'], cta: 'WhatsApp ile İletişime Geç' },
-          { key: 'quarterly', name: '3 Aylık', price: 'Bize Sorun', period: '/3 ay', desc: 'En avantajlı başlangıç', features: ['90 gün lisans', '10.000 ürün · 2.000 kategori', 'Öncelikli destek', 'Lisans uzatma talebi'], cta: 'WhatsApp ile İletişime Geç' },
-          { key: 'semi_annual', name: '6 Aylık', price: 'Bize Sorun', period: '/6 ay', desc: 'Büyüyen işletmeler için', features: ['180 gün lisans', '25.000 ürün · 5.000 kategori', 'Öncelikli destek', 'WhatsApp yenileme'], cta: 'WhatsApp ile İletişime Geç' },
-          { key: 'annual', name: 'Yıllık', price: 'Bize Sorun', period: '/yıl', desc: 'En iyi değer, sınırsız', features: ['365 gün lisans', 'Sınırsız ürün & kategori', 'Öncelikli destek', 'Tüm dil desteği'], cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'trial', name: 'Ücretsiz Deneme', price: '0 ₺', period: '7 gün', desc: 'Temel QR menüyü keşfedin', limits: planLimitLabel('TR', 'trial'), features: planFeatureRows('TR', 'trial'), cta: 'Ücretsiz Denemeyi Başlat' },
+          { key: 'monthly', name: 'Aylık', price: 'Bize Sorun', period: '/ay', desc: 'Küçük işletmeler için esnek', limits: planLimitLabel('TR', 'monthly'), features: planFeatureRows('TR', 'monthly'), cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'quarterly', name: '3 Aylık', price: 'Bize Sorun', period: '/3 ay', desc: 'Çok dilli menüyle öne çıkın', limits: planLimitLabel('TR', 'quarterly'), features: planFeatureRows('TR', 'quarterly'), cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'semi_annual', name: '6 Aylık', price: 'Bize Sorun', period: '/6 ay', desc: 'Operasyonu tam yönetin', limits: planLimitLabel('TR', 'semi_annual'), features: planFeatureRows('TR', 'semi_annual'), cta: 'WhatsApp ile İletişime Geç' },
+          { key: 'annual', name: 'Yıllık', price: 'Bize Sorun', period: '/yıl', desc: 'Tüm özellikler, sınırsız', limits: planLimitLabel('TR', 'annual'), features: planFeatureRows('TR', 'annual'), cta: 'WhatsApp ile İletişime Geç' },
         ],
       },
     },
@@ -331,11 +434,11 @@ export interface SiteUIStrings {
         features: 'What’s included',
         note: 'Prices are for information only. Contact us on WhatsApp for current prices and campaigns.',
         plans: [
-          { key: 'trial', name: 'Trial', price: '0', period: '7 days', desc: 'Explore the panel and products', features: ['Full access for 7 days', '500 items · 100 categories', 'Tables & QR codes', 'No credit card required'], cta: 'Ask on WhatsApp' },
-          { key: 'monthly', name: 'Monthly', price: 'Ask us', period: '/month', desc: 'Flexible for small businesses', features: ['30-day license', '3,000 items · 500 categories', 'Waiter & bill calls', 'Multilingual menu'], cta: 'Contact via WhatsApp' },
-          { key: 'quarterly', name: '3 Months', price: 'Ask us', period: '/3 mo', desc: 'Best value to get started', features: ['90-day license', '10,000 items · 2,000 categories', 'Priority support', 'License renewal request'], cta: 'Contact via WhatsApp' },
-          { key: 'semi_annual', name: '6 Months', price: 'Ask us', period: '/6 mo', desc: 'For growing businesses', features: ['180-day license', '25,000 items · 5,000 categories', 'Priority support', 'WhatsApp renewal'], cta: 'Contact via WhatsApp' },
-          { key: 'annual', name: 'Annual', price: 'Ask us', period: '/year', desc: 'Best value, unlimited', features: ['365-day license', 'Unlimited items & categories', 'Priority support', 'All languages'], cta: 'Contact via WhatsApp' },
+          { key: 'trial', name: 'Free Trial', price: '0', period: '7 days', desc: 'Explore the basic QR menu', limits: planLimitLabel('EN', 'trial'), features: planFeatureRows('EN', 'trial'), cta: 'Start Free Trial' },
+          { key: 'monthly', name: 'Monthly', price: 'Ask us', period: '/month', desc: 'Flexible for small businesses', limits: planLimitLabel('EN', 'monthly'), features: planFeatureRows('EN', 'monthly'), cta: 'Contact via WhatsApp' },
+          { key: 'quarterly', name: '3 Months', price: 'Ask us', period: '/3 mo', desc: 'Stand out with a multilingual menu', limits: planLimitLabel('EN', 'quarterly'), features: planFeatureRows('EN', 'quarterly'), cta: 'Contact via WhatsApp' },
+          { key: 'semi_annual', name: '6 Months', price: 'Ask us', period: '/6 mo', desc: 'Run the full operation', limits: planLimitLabel('EN', 'semi_annual'), features: planFeatureRows('EN', 'semi_annual'), cta: 'Contact via WhatsApp' },
+          { key: 'annual', name: 'Annual', price: 'Ask us', period: '/year', desc: 'All features, unlimited', limits: planLimitLabel('EN', 'annual'), features: planFeatureRows('EN', 'annual'), cta: 'Contact via WhatsApp' },
         ],
       },
     },
@@ -447,11 +550,11 @@ export interface SiteUIStrings {
         features: 'Was ist enthalten',
         note: 'Preise dienen nur zur Information. Kontaktieren Sie uns per WhatsApp für aktuelle Preise und Aktionen.',
         plans: [
-          { key: 'trial', name: 'Test', price: '0', period: '7 Tage', desc: 'Panel und Produkte entdecken', features: ['7 Tage Vollzugriff', '500 Artikel · 100 Kategorien', 'Tische & QR-Codes', 'Keine Kreditkarte nötig'], cta: 'Per WhatsApp fragen' },
-          { key: 'monthly', name: 'Monatlich', price: 'Auf Anfrage', period: '/Monat', desc: 'Flexibel für kleine Betriebe', features: ['30-Tage-Lizenz', '3.000 Artikel · 500 Kategorien', 'Kellner- & Rechnungsruf', 'Mehrsprachige Karte'], cta: 'Per WhatsApp kontaktieren' },
-          { key: 'quarterly', name: '3 Monate', price: 'Auf Anfrage', period: '/3 Mon.', desc: 'Bester Einstieg', features: ['90-Tage-Lizenz', '10.000 Artikel · 2.000 Kategorien', 'Priorisierter Support', 'Lizenzverlängerung'], cta: 'Per WhatsApp kontaktieren' },
-          { key: 'semi_annual', name: '6 Monate', price: 'Auf Anfrage', period: '/6 Mon.', desc: 'Für wachsende Betriebe', features: ['180-Tage-Lizenz', '25.000 Artikel · 5.000 Kategorien', 'Priorisierter Support', 'WhatsApp-Verlängerung'], cta: 'Per WhatsApp kontaktieren' },
-          { key: 'annual', name: 'Jährlich', price: 'Auf Anfrage', period: '/Jahr', desc: 'Bester Wert, unbegrenzt', features: ['365-Tage-Lizenz', 'Unbegrenzte Artikel & Kategorien', 'Priorisierter Support', 'Alle Sprachen'], cta: 'Per WhatsApp kontaktieren' },
+          { key: 'trial', name: 'Kostenlos testen', price: '0', period: '7 Tage', desc: 'Die einfache QR-Karte entdecken', limits: planLimitLabel('DE', 'trial'), features: planFeatureRows('DE', 'trial'), cta: 'Kostenlos starten' },
+          { key: 'monthly', name: 'Monatlich', price: 'Auf Anfrage', period: '/Monat', desc: 'Flexibel für kleine Betriebe', limits: planLimitLabel('DE', 'monthly'), features: planFeatureRows('DE', 'monthly'), cta: 'Per WhatsApp kontaktieren' },
+          { key: 'quarterly', name: '3 Monate', price: 'Auf Anfrage', period: '/3 Mon.', desc: 'Mit mehrsprachiger Karte überzeugen', limits: planLimitLabel('DE', 'quarterly'), features: planFeatureRows('DE', 'quarterly'), cta: 'Per WhatsApp kontaktieren' },
+          { key: 'semi_annual', name: '6 Monate', price: 'Auf Anfrage', period: '/6 Mon.', desc: 'Den ganzen Betrieb steuern', limits: planLimitLabel('DE', 'semi_annual'), features: planFeatureRows('DE', 'semi_annual'), cta: 'Per WhatsApp kontaktieren' },
+          { key: 'annual', name: 'Jährlich', price: 'Auf Anfrage', period: '/Jahr', desc: 'Alle Funktionen, unbegrenzt', limits: planLimitLabel('DE', 'annual'), features: planFeatureRows('DE', 'annual'), cta: 'Per WhatsApp kontaktieren' },
         ],
       },
     },
@@ -563,11 +666,11 @@ export interface SiteUIStrings {
         features: 'Что входит',
         note: 'Цены указаны для ознакомления. Актуальные цены и акции — в WhatsApp.',
         plans: [
-          { key: 'trial', name: 'Пробный', price: '0', period: '7 дней', desc: 'Изучите панель и товары', features: ['Полный доступ 7 дней', '500 товаров · 100 категорий', 'Столы и QR-коды', 'Без банковской карты'], cta: 'Спросить в WhatsApp' },
-          { key: 'monthly', name: 'Месячный', price: 'Уточнить', period: '/мес', desc: 'Гибко для малого бизнеса', features: ['Лицензия на 30 дней', '3 000 товаров · 500 категорий', 'Вызов официанта и счёта', 'Многоязычное меню'], cta: 'Связаться в WhatsApp' },
-          { key: 'quarterly', name: '3 месяца', price: 'Уточнить', period: '/3 мес', desc: 'Выгодный старт', features: ['Лицензия на 90 дней', '10 000 товаров · 2 000 категорий', 'Приоритетная поддержка', 'Запрос продления'], cta: 'Связаться в WhatsApp' },
-          { key: 'semi_annual', name: '6 месяцев', price: 'Уточнить', period: '/6 мес', desc: 'Для растущего бизнеса', features: ['Лицензия на 180 дней', '25 000 товаров · 5 000 категорий', 'Приоритетная поддержка', 'Продление в WhatsApp'], cta: 'Связаться в WhatsApp' },
-          { key: 'annual', name: 'Годовой', price: 'Уточнить', period: '/год', desc: 'Лучшая цена, без лимитов', features: ['Лицензия на 365 дней', 'Без ограничений товаров и категорий', 'Приоритетная поддержка', 'Все языки'], cta: 'Связаться в WhatsApp' },
+          { key: 'trial', name: 'Пробный', price: '0', period: '7 дней', desc: 'Познакомьтесь с базовым QR-меню', limits: planLimitLabel('RU', 'trial'), features: planFeatureRows('RU', 'trial'), cta: 'Начать бесплатно' },
+          { key: 'monthly', name: 'Месячный', price: 'Уточнить', period: '/мес', desc: 'Гибко для малого бизнеса', limits: planLimitLabel('RU', 'monthly'), features: planFeatureRows('RU', 'monthly'), cta: 'Связаться в WhatsApp' },
+          { key: 'quarterly', name: '3 месяца', price: 'Уточнить', period: '/3 мес', desc: 'Выделяйтесь с многоязычным меню', limits: planLimitLabel('RU', 'quarterly'), features: planFeatureRows('RU', 'quarterly'), cta: 'Связаться в WhatsApp' },
+          { key: 'semi_annual', name: '6 месяцев', price: 'Уточнить', period: '/6 мес', desc: 'Полный контроль операций', limits: planLimitLabel('RU', 'semi_annual'), features: planFeatureRows('RU', 'semi_annual'), cta: 'Связаться в WhatsApp' },
+          { key: 'annual', name: 'Годовой', price: 'Уточнить', period: '/год', desc: 'Все функции, без лимитов', limits: planLimitLabel('RU', 'annual'), features: planFeatureRows('RU', 'annual'), cta: 'Связаться в WhatsApp' },
         ],
       },
     },
@@ -679,11 +782,11 @@ export interface SiteUIStrings {
         features: 'ماذا يشمل',
         note: 'الأسعار للعلم فقط. تواصل معنا عبر واتساب للحصول على الأسعار والعروض الحالية.',
         plans: [
-          { key: 'trial', name: 'تجريبي', price: '0', period: '7 أيام', desc: 'استكشف اللوحة والمنتجات', features: ['وصول كامل 7 أيام', '500 منتج · 100 فئة', 'الطاولات ورموز QR', 'بدون بطاقة ائتمان'], cta: 'استفسر عبر واتساب' },
-          { key: 'monthly', name: 'شهري', price: 'اسألنا', period: '/شهر', desc: 'مرن للأعمال الصغيرة', features: ['ترخيص 30 يومًا', '3,000 منتج · 500 فئة', 'نداء النادل والفاتورة', 'قائمة متعددة اللغات'], cta: 'تواصل عبر واتساب' },
-          { key: 'quarterly', name: '3 أشهر', price: 'اسألنا', period: '/3 أشهر', desc: 'أفضل بداية', features: ['ترخيص 90 يومًا', '10,000 منتج · 2,000 فئة', 'دعم ذو أولوية', 'طلب تجديد الترخيص'], cta: 'تواصل عبر واتساب' },
-          { key: 'semi_annual', name: '6 أشهر', price: 'اسألنا', period: '/6 أشهر', desc: 'للأعمال النامية', features: ['ترخيص 180 يومًا', '25,000 منتج · 5,000 فئة', 'دعم ذو أولوية', 'تجديد عبر واتساب'], cta: 'تواصل عبر واتساب' },
-          { key: 'annual', name: 'سنوي', price: 'اسألنا', period: '/سنة', desc: 'أفضل قيمة بلا حدود', features: ['ترخيص 365 يومًا', 'منتجات وفئات غير محدودة', 'دعم ذو أولوية', 'جميع اللغات'], cta: 'تواصل عبر واتساب' },
+          { key: 'trial', name: 'تجريبي مجاني', price: '0', period: '7 أيام', desc: 'استكشف قائمة QR الأساسية', limits: planLimitLabel('AR', 'trial'), features: planFeatureRows('AR', 'trial'), cta: 'ابدأ مجانًا' },
+          { key: 'monthly', name: 'شهري', price: 'اسألنا', period: '/شهر', desc: 'مرن للأعمال الصغيرة', limits: planLimitLabel('AR', 'monthly'), features: planFeatureRows('AR', 'monthly'), cta: 'تواصل عبر واتساب' },
+          { key: 'quarterly', name: '3 أشهر', price: 'اسألنا', period: '/3 أشهر', desc: 'تميّز بقائمة متعددة اللغات', limits: planLimitLabel('AR', 'quarterly'), features: planFeatureRows('AR', 'quarterly'), cta: 'تواصل عبر واتساب' },
+          { key: 'semi_annual', name: '6 أشهر', price: 'اسألنا', period: '/6 أشهر', desc: 'أدر العملية بالكامل', limits: planLimitLabel('AR', 'semi_annual'), features: planFeatureRows('AR', 'semi_annual'), cta: 'تواصل عبر واتساب' },
+          { key: 'annual', name: 'سنوي', price: 'اسألنا', period: '/سنة', desc: 'كل الميزات بلا حدود', limits: planLimitLabel('AR', 'annual'), features: planFeatureRows('AR', 'annual'), cta: 'تواصل عبر واتساب' },
         ],
       },
     },

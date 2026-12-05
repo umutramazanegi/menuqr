@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChefHat, QrCode, Smartphone, BarChart3, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image as ImageIcon, Mail, Cookie, Globe, Check, MessageCircle } from 'lucide-react';
+import { ChefHat, QrCode, Smartphone, BarChart3, ShieldCheck, ArrowRight, Star, Zap, ChevronRight, LayoutDashboard, Layers, Bell, Languages, CreditCard, Image as ImageIcon, Mail, Cookie, Globe, Check, X, MessageCircle } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { SiteLang, SITE_LANGS, siteUI } from '../i18n/site';
 import { openCookieSettings } from './CookieConsent';
@@ -302,21 +302,28 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
                       {P.popular}
                     </div>
                   )}
-                  <div className="mb-4">
+                  <div className="mb-3">
                     <h3 className="font-cinzel text-lg font-bold text-[#f5e6d3]">{plan.name}</h3>
                     <p className="text-[11px] text-[#8c847d] mt-1 min-h-[30px]">{plan.desc}</p>
                   </div>
-                  <div className="mb-4 flex items-baseline gap-1">
+                  <div className="mb-3 flex items-baseline gap-1">
                     <span className={`font-bold ${plan.key === 'trial' ? 'text-3xl text-emerald-400' : 'text-xl sm:text-2xl text-[#e5a962]'}`}>
                       {plan.price}
                     </span>
                     <span className="text-[11px] text-[#8c847d]">{plan.period}</span>
                   </div>
+                  <div className="mb-4 rounded-lg bg-white/[0.04] border border-white/10 px-2.5 py-1.5 text-[10.5px] font-semibold text-[#d5cec6]">
+                    {plan.limits}
+                  </div>
                   <ul className="space-y-2 mb-5 flex-1">
                     {plan.features.map((f) => (
-                      <li key={f} className="flex items-start gap-1.5 text-[11.5px] text-[#b4ada5] leading-snug">
-                        <Check className="w-3.5 h-3.5 text-[#e5a962] mt-0.5 shrink-0" />
-                        <span>{f}</span>
+                      <li key={f.label} className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+                        {f.included ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400 mt-0.5 shrink-0" />
+                        ) : (
+                          <X className="w-3.5 h-3.5 text-red-400/60 mt-0.5 shrink-0" />
+                        )}
+                        <span className={f.included ? 'text-[#c8c0b6]' : 'text-[#6f6862]'}>{f.label}</span>
                       </li>
                     ))}
                   </ul>

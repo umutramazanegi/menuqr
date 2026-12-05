@@ -119,7 +119,15 @@ export interface PlanLeadInput {
   ref?: string;
 }
 
-// Paket seçiminden gelen WhatsApp mesajı: proje + site + paket + sayfa + referans
+// Paket seçiminden gelen WhatsApp mesajı: satın alma talebi + proje + site + paket + referans
+const PURCHASE_INTRO: Record<SiteLang, (plan: string) => string> = {
+  TR: (plan) => `Merhaba, Polimersoft QR Menü sistemi için ${plan} paketi hakkında bilgi almak ve lisans satın almak istiyorum.`,
+  EN: (plan) => `Hello, I would like to get information about the ${plan} plan for the Polimersoft QR Menu system and purchase a license.`,
+  DE: (plan) => `Hallo, ich möchte Informationen zum Paket „${plan}“ des Polimersoft QR-Menüsystems erhalten und eine Lizenz kaufen.`,
+  RU: (plan) => `Здравствуйте, я хочу получить информацию о пакете «${plan}» системы Polimersoft QR Menu и приобрести лицензию.`,
+  AR: (plan) => `مرحباً، أرغب في الحصول على معلومات حول باقة «${plan}» لنظام Polimersoft QR Menu وشراء ترخيص.`,
+};
+
 export function buildPlanLeadMessage(input: PlanLeadInput): string {
   const L = LABELS[input.lang] || LABELS.TR;
   const origin = safeOrigin(input.url);
@@ -130,7 +138,7 @@ export function buildPlanLeadMessage(input: PlanLeadInput): string {
   const lines = [
     `*${L.header}*`,
     '',
-    L.intro,
+    (PURCHASE_INTRO[input.lang] || PURCHASE_INTRO.TR)(input.planName),
     '',
     `• ${L.project}: ${PROJECT_NAME}`,
     `• ${L.site}: ${origin}`,

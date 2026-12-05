@@ -11,6 +11,8 @@ interface NavbarProps {
   onOpenAdmin: () => void;
   onOpenWaiterCall: () => void;
   pendingCallsCount: number;
+  allowMultiLang?: boolean;
+  allowWaiter?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -21,6 +23,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAdmin,
   onOpenWaiterCall,
   pendingCallsCount,
+  allowMultiLang = true,
+  allowWaiter = true,
 }) => {
   const t = menuUI[lang];
   return (
@@ -56,31 +60,35 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Action Controls */}
         <div className="flex items-center gap-2">
           {/* Table Waiter Call Button */}
-          <button
-            onClick={onOpenWaiterCall}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1e1c24] hover:bg-[#282631] text-[#e5a962] border border-[#e5a962]/30 text-xs font-medium transition active:scale-95 shadow-sm"
-            title={t.callWaiter}
-          >
-            <Bell className="w-3.5 h-3.5 animate-pulse" />
-            <span className="hidden sm:inline">{t.callWaiter}</span>
-          </button>
+          {allowWaiter && (
+            <button
+              onClick={onOpenWaiterCall}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1e1c24] hover:bg-[#282631] text-[#e5a962] border border-[#e5a962]/30 text-xs font-medium transition active:scale-95 shadow-sm"
+              title={t.callWaiter}
+            >
+              <Bell className="w-3.5 h-3.5 animate-pulse" />
+              <span className="hidden sm:inline">{t.callWaiter}</span>
+            </button>
+          )}
 
-          {/* Language Switcher */}
-          <div className="flex items-center bg-[#18171f] rounded-full p-0.5 border border-[#2a2832]">
-            {(['TR', 'EN', 'KU'] as Language[]).map((l) => (
-              <button
-                key={l}
-                onClick={() => onSelectLang(l)}
-                className={`px-2 py-1 text-xs rounded-full font-medium transition ${
-                  lang === l
-                    ? 'bg-[#d4944d] text-[#0c0c0e] font-semibold shadow-sm'
-                    : 'text-[#9a918a] hover:text-[#f3f3f6]'
-                }`}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          {/* Language Switcher — yalnızca paket çok dilliyi destekliyorsa göster */}
+          {allowMultiLang && (
+            <div className="flex items-center bg-[#18171f] rounded-full p-0.5 border border-[#2a2832]">
+              {(['TR', 'EN', 'KU'] as Language[]).map((l) => (
+                <button
+                  key={l}
+                  onClick={() => onSelectLang(l)}
+                  className={`px-2 py-1 text-xs rounded-full font-medium transition ${
+                    lang === l
+                      ? 'bg-[#d4944d] text-[#0c0c0e] font-semibold shadow-sm'
+                      : 'text-[#9a918a] hover:text-[#f3f3f6]'
+                  }`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Admin Access */}
           <button

@@ -6,6 +6,7 @@ import {
   TableItem,
   WaiterCall,
   DbStatus,
+  LicenseInfo,
 } from '../types';
 import {
   Shield,
@@ -57,6 +58,7 @@ interface AdminViewProps {
   items: MenuItem[];
   tables: TableItem[];
   waiterCalls: WaiterCall[];
+  licenseInfo?: LicenseInfo | null;
   onUpdateSettings: (newSettings: Partial<RestaurantSettings>) => Promise<void>;
   onSaveCategory: (category: Category) => Promise<void>;
   onDeleteCategory: (id: string) => Promise<void>;
@@ -134,12 +136,60 @@ const SuggestChips: React.FC<{ items: string[]; current: string; onPick: (v: str
   </div>
 );
 
+// Pakette kapalı olan modüller için kilit paneli
+const LockedPanel: React.FC<{ title: string; feature: string; packageName?: string | null; waNumber?: string | null }> = ({ title, feature, packageName, waNumber }) => {
+  const num = (waNumber || '').replace(/\D/g, '');
+  const msg = encodeURIComponent(`Merhaba, Polimersoft QR Menü sistemi için paket yükseltmek istiyorum. Kapalı özellik: ${feature}`);
+  return (
+    <div className="max-w-xl mx-auto my-10 rounded-3xl border border-[#e5a962]/25 bg-[#14131b] p-8 text-center space-y-4 shadow-xl">
+      <div className="w-16 h-16 mx-auto rounded-2xl bg-[#e5a962]/15 border border-[#e5a962]/40 text-[#e5a962] flex items-center justify-center">
+        <Lock className="w-8 h-8" />
+      </div>
+      <div>
+        <h2 className="text-lg font-bold font-cinzel text-[#f5e6d3]">🔒 {title} — Paket Yükseltmesi Gerekli</h2>
+        <p className="text-xs text-[#8c847d] mt-2 leading-relaxed">
+          Bu özellik mevcut paketinizde{packageName ? ` (${packageName})` : ''} kapalı. Paket yükseltmek için bizimle iletişime geçin.
+        </p>
+      </div>
+      {num && (
+        <a
+          href={`https://wa.me/${num}?text=${msg}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#25D366] hover:bg-[#1fbe5a] text-white text-sm font-bold transition"
+        >
+          <WhatsAppIcon className="w-4 h-4" /> WhatsApp ile Paketi Yükselt
+        </a>
+      )}
+    </div>
+  );
+};
+
+// Paket limit göstergesi
+const LimitBar: React.FC<{ label: string; current: number; max?: number | null }> = ({ label, current, max }) => {
+  if (max == null) return null;
+  const full = current >= max;
+  const pct = Math.min(100, Math.round((current / Math.max(1, max)) * 100));
+  return (
+    <div className={`rounded-xl border p-3 ${full ? 'border-red-500/40 bg-red-500/5' : 'border-[#2e2c3d] bg-[#14131b]'}`}>
+      <div className="flex items-center justify-between text-[11px] font-semibold">
+        <span className={full ? 'text-red-300' : 'text-[#a8a098]'}>{label}: {current} / {max}</span>
+        {full && <span className="text-red-300">🔒 Paket limiti doldu — üst pakete geçin</span>}
+      </div>
+      <div className="mt-1.5 h-1.5 rounded-full bg-[#242230] overflow-hidden">
+        <div className={`h-full ${full ? 'bg-red-400' : 'bg-[#e5a962]'}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+};
+
 export const AdminView: React.FC<AdminViewProps> = ({
   settings,
   categories,
   items,
   tables,
   waiterCalls,
+  licenseInfo,
   onUpdateSettings,
   onSaveCategory,
   onDeleteCategory,
@@ -166,6 +216,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
   });
   const isAuthenticated = currentUser !== null;
   const isSuperAdmin = currentUser?.role === 'superadmin';
+
+  // Paket özellikleri (süper admin için her şey açık)
+  const feat = licenseInfo?.features;
+  const canMultiLang = isSuperAdmin || !licenseInfo ? true : !!feat?.multilang;
+  const canSalon = isSuperAdmin || !licenseInfo ? true : !!feat?.salon;
+  const canWaiter = isSuperAdmin || !licenseInfo ? true : !!feat?.waiter;
+  const canBranding = isSuperAdmin || !licenseInfo ? true : !!feat?.branding;
+  const limitInfo = licenseInfo; // { maxItems, maxCategories, maxTables, counts }
+  const limitReached = (kind: 'items' | 'categories' | 'tables') => {
+    if (isSuperAdmin || !limitInfo) return false;
+    const max = kind === 'items' ? limitInfo.maxItems : kind === 'categories' ? limitInfo.maxCategories : limitInfo.maxTables;
+    if (max == null) return false;
+    const cur = kind === 'items' ? items.length : kind === 'categories' ? categories.length : tables.length;
+    return cur >= max;
+  };
 
   const [usernameInput, setUsernameInput] = useState('');
   const [pinInput, setPinInput] = useState('');
@@ -903,7 +968,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {/* TAB 1: ÜRÜNLER & FİYATLAR (INLINE FAST EDIT)              */}
         {/* ========================================================= */}
-        {activeTab === 'salon' && (
+        {activeTab === 'salon' && (canSalon ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1047,10 +1112,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 })
             )}
           </div>
-        )}
+        ) : (
+          <LockedPanel title="Salon & Masa Haritası" feature="Salon & Masa Haritası" packageName={licenseInfo?.packageName} waNumber={whatsapp?.number} />
+        ))}
 
         {activeTab === 'items' && (
           <div className="space-y-4">
+            <LimitBar label="Ürün limiti" current={items.length} max={isSuperAdmin ? null : limitInfo?.maxItems} />
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-bold text-[#8c847d] uppercase tracking-wider">
@@ -1208,6 +1276,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {activeTab === 'categories' && (
           <div className="space-y-4">
+            <LimitBar label="Kategori limiti" current={categories.length} max={isSuperAdmin ? null : limitInfo?.maxCategories} />
             <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
               <div>
                 <h3 className="text-sm font-bold text-[#f5e6d3]">Menü Kategorileri</h3>
@@ -2237,7 +2306,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {/* TAB 6: GARSON & HESAP ÇAĞRILARI (LIVE ORDERS & CALLS)      */}
         {/* ========================================================= */}
-        {activeTab === 'calls' && (
+        {activeTab === 'calls' && (canWaiter ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
               <div>
@@ -2306,7 +2375,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
             )}
           </div>
-        )}
+        ) : (
+          <LockedPanel title="Garson & Hesap Çağrısı" feature="Garson & Hesap Çağrısı" packageName={licenseInfo?.packageName} waNumber={whatsapp?.number} />
+        ))}
       </div>
 
       {/* ========================================================= */}
