@@ -4,8 +4,10 @@ import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
 import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId } from './src/server/db';
-import { createCaptcha, verifyCaptcha, rateLimit, isValidEmail } from './src/server/security';
+import { createCaptcha, verifyCaptcha, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
 import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
+import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -72,6 +74,13 @@ async function startServer() {
     }
     return ownerId;
   }
+
+  // Bekleyen 2FA doğrulamaları (kısa ömürlü, bellek içi)
+  const pending2fa = new Map<string, { userId: string; expires: number; attempts: number }>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of pending2fa) if (v.expires < now) pending2fa.delete(k);
+  }, 60 * 1000).unref?.();
 
   // ---- Paket limit & özellik yardımcıları ----
   const LIMIT_MESSAGES: Record<string, string> = {
@@ -404,6 +413,17 @@ async function startServer() {
             error: 'E-posta adresiniz doğrulanmamış. Lütfen doğrulama kodunu girin.',
           });
         }
+        // 2FA etkinse gerçek oturum oluşturma; önce doğrulama kodu iste
+        if (user.totpEnabled) {
+          const twoFactorToken = crypto.randomBytes(24).toString('hex');
+          pending2fa.set(twoFactorToken, { userId: user.id, expires: Date.now() + 5 * 60 * 1000, attempts: 0 });
+          return res.json({
+            success: false,
+            requires2fa: true,
+            twoFactorToken,
+            error: 'İki adımlı doğrulama kodu gerekli.',
+          });
+        }
         const token = db.createSession(user.id);
         setSessionCookie(res, token);
         const license = licenseStatusByUserId(user.id);
@@ -416,12 +436,162 @@ async function startServer() {
     }
   });
 
+  // 2FA doğrulama adımı — şifre doğruysa kısa ömürlü token ile kod kontrolü
+  app.post('/api/admin/2fa', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const ip = clientIp(req);
+      const rl = rateLimit(`2fa:${ip}`, 12, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfter));
+        return res.status(429).json({ success: false, error: `Çok fazla deneme. ${rl.retryAfter} sn sonra tekrar deneyin.`, code: 'RATE_LIMIT' });
+      }
+      const key = String(b.twoFactorToken || '');
+      const entry = pending2fa.get(key);
+      if (!entry || entry.expires < Date.now()) {
+        pending2fa.delete(key);
+        return res.status(401).json({ success: false, code: 'TWOFA_EXPIRED', error: 'Doğrulama süresi doldu. Lütfen tekrar giriş yapın.' });
+      }
+      if (entry.attempts >= 5) {
+        pending2fa.delete(key);
+        return res.status(429).json({ success: false, code: 'TWOFA_LOCKED', error: 'Çok fazla hatalı kod. Lütfen tekrar giriş yapın.' });
+      }
+      const secret = db.getTotpSecret(entry.userId);
+      if (!secret) {
+        pending2fa.delete(key);
+        return res.status(400).json({ success: false, error: 'İki adımlı doğrulama yapılandırması bulunamadı.' });
+      }
+      if (!verifyTotp(secret, b.code)) {
+        entry.attempts += 1;
+        return res.status(401).json({ success: false, error: 'Doğrulama kodu hatalı.' });
+      }
+      pending2fa.delete(key);
+      const token = db.createSession(entry.userId);
+      setSessionCookie(res, token);
+      const user = db.getUserById(entry.userId);
+      const license = licenseStatusByUserId(entry.userId);
+      res.json({ success: true, user, token, license });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.post('/api/logout', (req, res) => {
     try {
       const token = getToken(req);
       if (token) db.deleteSession(token);
       clearSessionCookie(res);
       res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ================= Hesap & Güvenlik =================
+  app.get('/api/account/security', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const info = db.getSecurityInfo(user.id);
+      res.json({ ok: true, ...info });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/account/username', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const b = req.body || {};
+      const newUsername = String(b.username || '').trim();
+      const check = isStrongUsername(newUsername);
+      if (!check.ok) return res.status(400).json({ error: check.reason });
+      const saved = db.updateUsername(user.id, newUsername);
+      res.json({ ok: true, username: saved });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/account/password', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const b = req.body || {};
+      const currentPassword = String(b.currentPassword || '');
+      const newPassword = String(b.newPassword || '');
+      const stored = db.getPasswordHash(user.id);
+      if (!stored) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+      // mevcut parola doğrula
+      if (!verifyPassword(currentPassword, stored)) {
+        return res.status(400).json({ error: 'Mevcut şifre hatalı' });
+      }
+      const check = isStrongPassword(newPassword);
+      if (!check.ok) return res.status(400).json({ error: check.reason });
+      if (currentPassword === newPassword) {
+        return res.status(400).json({ error: 'Yeni şifre mevcut şifreden farklı olmalı' });
+      }
+      db.updatePassword(user.id, newPassword);
+      // Parola değiştiği için tüm oturumlar düşürüldü; yeni oturum ver.
+      const token = db.createSession(user.id);
+      setSessionCookie(res, token);
+      res.json({ ok: true, token, message: 'Şifreniz güncellendi. Güvenlik için diğer cihazlardaki oturumlar kapatıldı.' });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/account/2fa/setup', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const info = db.getSecurityInfo(user.id);
+      if (info?.totpEnabled) return res.status(400).json({ error: '2FA zaten etkin. Önce devre dışı bırakın.' });
+      const secret = generateSecret();
+      db.setTotpSecret(user.id, secret);
+      const account = info?.email || info?.username || user.id;
+      const uri = otpauthUrl(secret, account);
+      QRCode.toDataURL(uri, { width: 260, margin: 1 })
+        .then((qr) => res.json({ ok: true, secret, otpauth: uri, qr }))
+        .catch((e) => res.status(500).json({ error: e.message }));
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/account/2fa/enable', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const code = String((req.body || {}).code || '');
+      const secret = db.getPendingTotpSecret(user.id);
+      if (!secret) return res.status(400).json({ error: 'Önce 2FA kurulumunu başlatın.' });
+      if (!verifyTotp(secret, code)) return res.status(400).json({ error: 'Doğrulama kodu hatalı. Authenticator uygulamanızdaki güncel kodu girin.' });
+      const ok = db.enableTotp(user.id);
+      if (!ok) return res.status(400).json({ error: '2FA etkinleştirilemedi.' });
+      res.json({ ok: true, message: 'İki adımlı doğrulama etkinleştirildi.' });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/account/2fa/disable', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      const b = req.body || {};
+      const password = String(b.password || '');
+      const secret = db.getTotpSecret(user.id);
+      if (!secret) return res.status(400).json({ error: '2FA zaten kapalı.' });
+      const stored = db.getPasswordHash(user.id);
+      const passOk = stored && verifyPassword(password, stored);
+      const codeOk = verifyTotp(secret, b.code);
+      if (!passOk && !codeOk) {
+        return res.status(400).json({ error: 'Şifre veya doğrulama kodu hatalı.' });
+      }
+      db.disableTotp(user.id);
+      res.json({ ok: true, message: 'İki adımlı doğrulama kapatıldı.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

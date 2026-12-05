@@ -47,6 +47,9 @@ import {
   LayoutGrid,
   Combine,
   Ungroup,
+  ShieldCheck,
+  KeyRound,
+  Smartphone,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
@@ -243,6 +246,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [mathError, setMathError] = useState(false);
 
+  // İki adımlı doğrulama (2FA) adımı
+  const [twoFactor, setTwoFactor] = useState<{ token: string } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [twoFactorError, setTwoFactorError] = useState(false);
+  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+
   const loadCaptcha = async () => {
     try {
       const res = await fetch('/api/captcha');
@@ -258,7 +267,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Active Admin Tab
   const [activeTab, setActiveTab] = useState<
-    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users' | 'story' | 'license' | 'salon'
+    'branding' | 'items' | 'categories' | 'qr' | 'mssql' | 'calls' | 'users' | 'story' | 'license' | 'salon' | 'account'
   >('items');
 
   // Image Picker Modal state
@@ -362,6 +371,134 @@ export const AdminView: React.FC<AdminViewProps> = ({
     try { return sessionStorage.getItem('admin_token'); } catch (_) { return null; }
   };
 
+  // ---- Hesap & Güvenlik ----
+  const [sec, setSec] = useState<{ username: string; role: string; email: string | null; totpEnabled: boolean } | null>(null);
+  const [newUsername, setNewUsername] = useState('');
+  const [curPass, setCurPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [newPass2, setNewPass2] = useState('');
+  const [accBusy, setAccBusy] = useState(false);
+  const [accMsg, setAccMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [twoFaSetup, setTwoFaSetup] = useState<{ secret: string; qr: string; otpauth: string } | null>(null);
+  const [twoFaCode, setTwoFaCode] = useState('');
+  const [twoFaDisablePass, setTwoFaDisablePass] = useState('');
+  const [twoFaDisableCode, setTwoFaDisableCode] = useState('');
+
+  const loadSecurity = async () => {
+    const token = authToken();
+    if (!token) return;
+    try {
+      const res = await fetch('/api/account/security', { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) {
+        const d = await res.json();
+        setSec({ username: d.username, role: d.role, email: d.email, totpEnabled: !!d.totpEnabled });
+        setNewUsername(d.username || '');
+      }
+    } catch (_) {}
+  };
+  useEffect(() => {
+    if (activeTab === 'account' && isAuthenticated) loadSecurity();
+  }, [activeTab, isAuthenticated]);
+
+  const handleChangeUsername = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = authToken();
+    if (!token) return;
+    setAccBusy(true); setAccMsg(null);
+    try {
+      const res = await fetch('/api/account/username', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ username: newUsername }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Kullanıcı adı güncellenemedi');
+      setAccMsg({ type: 'ok', text: 'Kullanıcı adı güncellendi.' });
+      setCurrentUser((u) => (u ? { ...u, username: d.username } : u));
+      loadSecurity();
+    } catch (err: any) {
+      setAccMsg({ type: 'err', text: err.message });
+    } finally { setAccBusy(false); }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPass !== newPass2) { setAccMsg({ type: 'err', text: 'Yeni şifreler eşleşmiyor.' }); return; }
+    const token = authToken();
+    if (!token) return;
+    setAccBusy(true); setAccMsg(null);
+    try {
+      const res = await fetch('/api/account/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Şifre güncellenemedi');
+      if (d.token) { try { sessionStorage.setItem('admin_token', d.token); } catch (_) {} }
+      setAccMsg({ type: 'ok', text: d.message || 'Şifreniz güncellendi.' });
+      setCurPass(''); setNewPass(''); setNewPass2('');
+    } catch (err: any) {
+      setAccMsg({ type: 'err', text: err.message });
+    } finally { setAccBusy(false); }
+  };
+
+  const handleSetup2FA = async () => {
+    const token = authToken();
+    if (!token) return;
+    setAccBusy(true); setAccMsg(null);
+    try {
+      const res = await fetch('/api/account/2fa/setup', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Kurulum başlatılamadı');
+      setTwoFaSetup({ secret: d.secret, qr: d.qr, otpauth: d.otpauth });
+    } catch (err: any) {
+      setAccMsg({ type: 'err', text: err.message });
+    } finally { setAccBusy(false); }
+  };
+
+  const handleEnable2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = authToken();
+    if (!token) return;
+    setAccBusy(true); setAccMsg(null);
+    try {
+      const res = await fetch('/api/account/2fa/enable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ code: twoFaCode.trim() }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Doğrulama başarısız');
+      setAccMsg({ type: 'ok', text: d.message || '2FA etkinleştirildi.' });
+      setTwoFaSetup(null); setTwoFaCode('');
+      loadSecurity();
+    } catch (err: any) {
+      setAccMsg({ type: 'err', text: err.message });
+    } finally { setAccBusy(false); }
+  };
+
+  const handleDisable2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = authToken();
+    if (!token) return;
+    setAccBusy(true); setAccMsg(null);
+    try {
+      const res = await fetch('/api/account/2fa/disable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ password: twoFaDisablePass, code: twoFaDisableCode.trim() }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Kapatılamadı');
+      setAccMsg({ type: 'ok', text: d.message || '2FA kapatıldı.' });
+      setTwoFaDisablePass(''); setTwoFaDisableCode('');
+      loadSecurity();
+    } catch (err: any) {
+      setAccMsg({ type: 'err', text: err.message });
+    } finally { setAccBusy(false); }
+  };
+
   const fetchLicenseRequests = async () => {
     const token = authToken();
     if (!token) return;
@@ -434,6 +571,28 @@ export const AdminView: React.FC<AdminViewProps> = ({
   }, [selectedQrTable, currentUser]);
 
   // Handle PIN Login
+  // Giriş başarılı olduktan sonra oturumu tamamla
+  const finishLogin = (data: any) => {
+    sessionStorage.setItem('admin_user', JSON.stringify(data.user));
+    if (data.token) {
+      try { sessionStorage.setItem('admin_token', data.token); } catch (_) {}
+    }
+    const urlU = new URLSearchParams(window.location.search).get('u');
+    if (data.user.role !== 'superadmin' && urlU !== data.user.id) {
+      window.location.href = '/?u=' + data.user.id + '&admin=true';
+      return;
+    }
+    setCurrentUser(data.user);
+    setPinError(false);
+    setTwoFactor(null);
+    setTwoFactorCode('');
+    if (data.user.role === 'superadmin') {
+      setActiveTab('branding');
+    } else {
+      setActiveTab('items');
+    }
+  };
+
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -458,30 +617,22 @@ export const AdminView: React.FC<AdminViewProps> = ({
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-        sessionStorage.setItem('admin_user', JSON.stringify(data.user));
-        if (data.token) {
-          try { sessionStorage.setItem('admin_token', data.token); } catch (_) {}
-        }
-
-        const urlU = new URLSearchParams(window.location.search).get('u');
-        if (data.user.role !== 'superadmin' && urlU !== data.user.id) {
-          window.location.href = '/?u=' + data.user.id + '&admin=true';
-          return;
-        }
-
-        setCurrentUser(data.user);
+      // 2FA gerekiyorsa kod adımına geç
+      if (data.requires2fa && data.twoFactorToken) {
+        setTwoFactor({ token: data.twoFactorToken });
+        setTwoFactorCode('');
+        setTwoFactorError(false);
         setPinError(false);
-        if (data.user.role === 'superadmin') {
-           setActiveTab('branding');
-        } else {
-           setActiveTab('items');
-        }
+        setPinInput('');
+        loadCaptcha();
+        return;
+      }
 
+      if (res.ok && data.success) {
+        finishLogin(data);
       } else {
-        const data = await res.json().catch(() => ({}));
         if (data.code === 'EMAIL_NOT_VERIFIED' && data.userId) {
           window.location.href = '/kayit?verify=' + encodeURIComponent(data.userId) + '&email=' + encodeURIComponent(data.email || '');
           return;
@@ -495,6 +646,38 @@ export const AdminView: React.FC<AdminViewProps> = ({
       loadCaptcha();
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // 2FA kodunu doğrula
+  const handleTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactor) return;
+    setTwoFactorBusy(true);
+    setTwoFactorError(false);
+    try {
+      const res = await fetch('/api/admin/2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ twoFactorToken: twoFactor.token, code: twoFactorCode.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        finishLogin(data);
+      } else {
+        if (data.code === 'TWOFA_EXPIRED' || data.code === 'TWOFA_LOCKED') {
+          setTwoFactor(null);
+          setPinError(true);
+          loadCaptcha();
+        }
+        setTwoFactorError(true);
+        setTwoFactorCode('');
+      }
+    } catch (err) {
+      console.error(err);
+      setTwoFactorError(true);
+    } finally {
+      setTwoFactorBusy(false);
     }
   };
 
@@ -601,11 +784,63 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <Lock className="w-3.5 h-3.5" />
                   Güvenli Giriş
                 </div>
-                <h3 className="text-2xl font-bold text-[#f5e6d3]">Yönetici Paneli Girişi</h3>
-                <p className="text-sm text-[#8c847d] mt-1">Devam etmek için hesap bilgilerinizi girin.</p>
+                <h3 className="text-2xl font-bold text-[#f5e6d3]">
+                  {twoFactor ? 'İki Adımlı Doğrulama' : 'Yönetici Paneli Girişi'}
+                </h3>
+                <p className="text-sm text-[#8c847d] mt-1">
+                  {twoFactor
+                    ? 'Authenticator uygulamanızdaki 6 haneli kodu girin.'
+                    : 'Devam etmek için hesap bilgilerinizi girin.'}
+                </p>
               </div>
 
-              <form onSubmit={handlePinSubmit} className="space-y-4">
+              {twoFactor && (
+                <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
+                      Doğrulama Kodu
+                    </label>
+                    <div className="relative group">
+                      <Shield className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoFocus
+                        maxLength={6}
+                        value={twoFactorCode}
+                        onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))}
+                        placeholder="000000"
+                        className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-lg tracking-[0.4em] text-center text-white placeholder:tracking-normal placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                        required
+                      />
+                    </div>
+                    {twoFactorError && (
+                      <p className="text-xs text-red-400 font-medium mt-1 inline-flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Doğrulama kodu hatalı veya süresi doldu.
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => { setTwoFactor(null); setTwoFactorCode(''); loadCaptcha(); }}
+                      className="flex-1 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#c8c0b6] text-sm font-semibold transition"
+                    >
+                      Geri
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={twoFactorBusy || twoFactorCode.length !== 6}
+                      className="flex-[1.4] py-3 rounded-xl bg-gradient-to-r from-[#e5a962] to-[#c98f4b] hover:from-[#f0b877] hover:to-[#d69a55] disabled:opacity-70 disabled:cursor-not-allowed text-[#0c0c0e] font-bold text-sm shadow-[0_10px_30px_rgba(229,169,98,0.25)] transition inline-flex items-center justify-center gap-2"
+                    >
+                      {twoFactorBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /> Doğrulanıyor…</>) : (<>Doğrula <ArrowRight className="w-4 h-4" /></>)}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <form onSubmit={handlePinSubmit} className={`space-y-4 ${twoFactor ? 'hidden' : ''}`}>
                 {/* Username */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
@@ -926,6 +1161,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           ...(isSuperAdmin ? [{ id: 'branding', label: 'Restoran & Marka', icon: Settings }] : []),
           { id: 'qr', label: 'Masa & QR Kodlar', icon: QrCode, count: tables.length },
           { id: 'license', label: 'Lisansım', icon: CreditCard },
+          { id: 'account', label: 'Hesabım & Güvenlik', icon: ShieldCheck },
           ...(isSuperAdmin ? [{ id: 'mssql', label: 'Veritabanı (SQLite) & Dokploy', icon: Database }] : []),
           ...(isSuperAdmin ? [{ id: 'users', label: 'Kullanıcılar', icon: Shield }] : []),
           {
@@ -2378,6 +2614,129 @@ export const AdminView: React.FC<AdminViewProps> = ({
         ) : (
           <LockedPanel title="Garson & Hesap Çağrısı" feature="Garson & Hesap Çağrısı" packageName={licenseInfo?.packageName} waNumber={whatsapp?.number} />
         ))}
+
+        {activeTab === 'account' && (
+          <div className="space-y-4 max-w-2xl">
+            {accMsg && (
+              <div className={`rounded-xl border px-4 py-3 text-sm font-medium ${accMsg.type === 'ok' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-red-500/40 bg-red-500/10 text-red-300'}`}>
+                {accMsg.text}
+              </div>
+            )}
+
+            {/* Kullanıcı adı */}
+            <form onSubmit={handleChangeUsername} className="rounded-2xl bg-[#14131b] border border-[#252331] p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-[#e5a962]" />
+                <h3 className="text-sm font-bold text-[#f5e6d3]">Kullanıcı Adı</h3>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
+                <div className="flex-1">
+                  <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block mb-1">Yeni kullanıcı adı</label>
+                  <input
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]"
+                    placeholder="ör. polimersoft_admin"
+                    autoComplete="username"
+                  />
+                </div>
+                <button type="submit" disabled={accBusy || !newUsername || newUsername === sec?.username}
+                  className="px-4 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-50 disabled:cursor-not-allowed text-[#0c0c0e] text-sm font-bold transition">
+                  Güncelle
+                </button>
+              </div>
+              <p className="text-[11px] text-[#6f6862]">En az 4 karakter; harf, rakam, nokta, tire ve alt çizgi kullanabilirsiniz.</p>
+            </form>
+
+            {/* Şifre */}
+            <form onSubmit={handleChangePassword} className="rounded-2xl bg-[#14131b] border border-[#252331] p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#e5a962]" />
+                <h3 className="text-sm font-bold text-[#f5e6d3]">Şifre Değiştir</h3>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block mb-1">Mevcut şifre</label>
+                <input type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} autoComplete="current-password"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block mb-1">Yeni şifre</label>
+                  <input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} autoComplete="new-password"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block mb-1">Yeni şifre (tekrar)</label>
+                  <input type="password" value={newPass2} onChange={(e) => setNewPass2(e.target.value)} autoComplete="new-password"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]" />
+                </div>
+              </div>
+              <p className="text-[11px] text-[#6f6862]">En az 8 karakter, en az bir harf ve bir rakam içermelidir. Sadece rakamdan oluşan şifreler reddedilir.</p>
+              <button type="submit" disabled={accBusy || !curPass || !newPass}
+                className="px-4 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-50 disabled:cursor-not-allowed text-[#0c0c0e] text-sm font-bold transition">
+                Şifreyi Güncelle
+              </button>
+            </form>
+
+            {/* 2FA */}
+            <div className="rounded-2xl bg-[#14131b] border border-[#252331] p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-[#e5a962]" />
+                  <h3 className="text-sm font-bold text-[#f5e6d3]">İki Adımlı Doğrulama (2FA)</h3>
+                </div>
+                <span className={`text-[11px] font-bold px-2 py-1 rounded-full border ${sec?.totpEnabled ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-[#8c847d] border-[#2e2c3d] bg-[#1a1922]'}`}>
+                  {sec?.totpEnabled ? 'AKTİF' : 'KAPALI'}
+                </span>
+              </div>
+
+              {sec?.totpEnabled ? (
+                <form onSubmit={handleDisable2FA} className="space-y-3">
+                  <p className="text-[12px] text-[#8c847d]">2FA açık. Kapatmak için mevcut şifrenizi veya güncel 6 haneli kodu girin.</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="password" value={twoFaDisablePass} onChange={(e) => setTwoFaDisablePass(e.target.value)} placeholder="Şifre"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white focus:outline-none focus:border-[#e5a962]" />
+                    <input inputMode="numeric" maxLength={6} value={twoFaDisableCode} onChange={(e) => setTwoFaDisableCode(e.target.value.replace(/\D/g, ''))} placeholder="6 haneli kod"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-sm text-white tracking-widest focus:outline-none focus:border-[#e5a962]" />
+                  </div>
+                  <button type="submit" disabled={accBusy || (!twoFaDisablePass && twoFaDisableCode.length !== 6)}
+                    className="px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-sm font-bold transition disabled:opacity-50">
+                    2FA'yı Kapat
+                  </button>
+                </form>
+              ) : twoFaSetup ? (
+                <form onSubmit={handleEnable2FA} className="space-y-3">
+                  <p className="text-[12px] text-[#8c847d]">Authenticator uygulamanızla (Google Authenticator, Authy, Microsoft) aşağıdaki QR kodu okutun, ardından uygulamadaki 6 haneli kodu girin.</p>
+                  <div className="flex flex-col sm:flex-row gap-4 items-start">
+                    <div className="bg-white p-2 rounded-xl shrink-0">
+                      {twoFaSetup.qr && <img src={twoFaSetup.qr} alt="2FA QR" className="w-44 h-44" />}
+                    </div>
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block mb-1">Manuel kod (QR okutamıyorsanız)</label>
+                      <code className="block break-all text-[12px] text-[#e5a962] bg-[#0e0d13] border border-[#2e2c3d] rounded-lg px-3 py-2">{twoFaSetup.secret}</code>
+                    </div>
+                  </div>
+                  <input inputMode="numeric" maxLength={6} value={twoFaCode} onChange={(e) => setTwoFaCode(e.target.value.replace(/\D/g, ''))} placeholder="000000"
+                    className="w-full max-w-[220px] px-3.5 py-2.5 rounded-xl bg-[#0e0d13] border border-[#2e2c3d] text-base text-center tracking-[0.4em] text-white focus:outline-none focus:border-[#e5a962]" />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => { setTwoFaSetup(null); setTwoFaCode(''); }}
+                      className="px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#c8c0b6] text-sm font-semibold transition">İptal</button>
+                    <button type="submit" disabled={accBusy || twoFaCode.length !== 6}
+                      className="px-4 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-50 text-[#0c0c0e] text-sm font-bold transition">Doğrula ve Etkinleştir</button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[12px] text-[#8c847d]">Şifrenize ek olarak her girişte telefondaki uygulamadan 6 haneli kod istenir. Hesap güvenliğinizi önemli ölçüde artırır.</p>
+                  <button type="button" onClick={handleSetup2FA} disabled={accBusy}
+                    className="px-4 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-50 text-[#0c0c0e] text-sm font-bold transition inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4" /> 2FA Etkinleştir
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================================= */}

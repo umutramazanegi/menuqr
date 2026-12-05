@@ -400,6 +400,8 @@ function ensureInstitutionSchema() {
   // Mevcut hesaplar doğrulanmış sayılır (DEFAULT 1); yeni kayıtlar açıkça 0 yazar.
   if (!userCols.includes('email_verified')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified INTEGER DEFAULT 1');
   if (!userCols.includes('email_verified_at')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified_at TEXT');
+  if (!userCols.includes('totp_secret')) conn.exec('ALTER TABLE Users ADD COLUMN totp_secret TEXT');
+  if (!userCols.includes('totp_enabled')) conn.exec('ALTER TABLE Users ADD COLUMN totp_enabled INTEGER DEFAULT 0');
 
   // Varsayılan platform kurumu (mevcut tek-kiracılı veriyi korur)
   let inst = conn.prepare('SELECT * FROM Institutions WHERE user_id = ?').get('admin-1') as any;
@@ -888,7 +890,57 @@ export const db = {
       email: u.email ?? null,
       emailVerified: Number(u.email_verified ?? 1) === 1,
       institutionId: u.institution_id ?? null,
+      totpEnabled: Number(u.totp_enabled ?? 0) === 1,
     };
+  },
+
+  // ---- Hesap & güvenlik ----
+  getSecurityInfo(userId: string) {
+    const u = conn.prepare('SELECT id, username, role, email, totp_enabled FROM Users WHERE id = ?').get(userId) as any;
+    if (!u) return null;
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      totpEnabled: Number(u.totp_enabled ?? 0) === 1,
+    };
+  },
+  getTotpSecret(userId: string): string | null {
+    const u = conn.prepare('SELECT totp_secret, totp_enabled FROM Users WHERE id = ?').get(userId) as any;
+    if (!u || Number(u.totp_enabled ?? 0) !== 1) return null;
+    return u.totp_secret || null;
+  },
+  getPendingTotpSecret(userId: string): string | null {
+    const u = conn.prepare('SELECT totp_secret, totp_enabled FROM Users WHERE id = ?').get(userId) as any;
+    if (!u) return null;
+    return u.totp_secret || null;
+  },
+  setTotpSecret(userId: string, secret: string) {
+    conn.prepare('UPDATE Users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?').run(secret, userId);
+  },
+  enableTotp(userId: string) {
+    const info = conn.prepare('UPDATE Users SET totp_enabled = 1 WHERE id = ? AND totp_secret IS NOT NULL').run(userId);
+    return info.changes > 0;
+  },
+  disableTotp(userId: string) {
+    conn.prepare('UPDATE Users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?').run(userId);
+  },
+  getPasswordHash(userId: string): string | null {
+    const u = conn.prepare('SELECT pin FROM Users WHERE id = ?').get(userId) as any;
+    return u ? String(u.pin ?? '') : null;
+  },
+  updatePassword(userId: string, newPin: string) {
+    conn.prepare('UPDATE Users SET pin = ? WHERE id = ?').run(hashPassword(String(newPin)), userId);
+    // Parola değişince tüm oturumları (mevcut hariç) değil, tümünü düşür güvenlik için
+    conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(userId);
+  },
+  updateUsername(userId: string, newUsername: string) {
+    const uname = String(newUsername).trim();
+    const exists = conn.prepare('SELECT 1 FROM Users WHERE LOWER(username) = LOWER(?) AND id != ?').get(uname, userId);
+    if (exists) throw new Error('Bu kullanıcı adı zaten kullanımda');
+    conn.prepare('UPDATE Users SET username = ? WHERE id = ?').run(uname, userId);
+    return uname;
   },
 
   getUserById(id: string) {
@@ -902,6 +954,7 @@ export const db = {
       emailVerified: Number(u.email_verified ?? 1) === 1,
       institutionId: u.institution_id ?? null,
       active: Number(u.active ?? 1) === 1,
+      totpEnabled: Number(u.totp_enabled ?? 0) === 1,
     };
   },
 
