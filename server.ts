@@ -4,7 +4,7 @@ import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
 import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId } from './src/server/db';
-import { createCaptcha, verifyCaptcha, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
+import { createCaptcha, verifyCaptcha, checkCaptcha, turnstileConfigured, turnstileSiteKey, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
 import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
 import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
 import crypto from 'crypto';
@@ -195,6 +195,14 @@ async function startServer() {
     }
   });
 
+  app.get('/api/captcha-config', (_req, res) =>
+    res.json({
+      enabled: turnstileConfigured(),
+      provider: turnstileConfigured() ? 'turnstile' : 'svg',
+      siteKey: turnstileConfigured() ? turnstileSiteKey() : null,
+    }),
+  );
+
   // Lisans durumu (panel üst bandı + kilit ekranı için)
   app.get('/api/license', (req, res) => {
     try {
@@ -256,7 +264,7 @@ async function startServer() {
         return res.status(429).json({ error: `Çok fazla kayıt denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
       }
       const b = req.body || {};
-      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+      if (!(await checkCaptcha(b, ip))) {
         return res.status(400).json({ error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş. Lütfen tekrar deneyin.', code: 'CAPTCHA' });
       }
       if (String(b.pin || '').length < 4) {
@@ -398,7 +406,7 @@ async function startServer() {
         return res.status(429).json({ success: false, error: `Çok fazla giriş denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.`, code: 'RATE_LIMIT' });
       }
       const b = req.body || {};
-      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+      if (!(await checkCaptcha(b, ip))) {
         return res.status(400).json({ success: false, error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş.', code: 'CAPTCHA' });
       }
       const user = await db.authenticate(String(username || '').trim(), String(pin || ''));
@@ -948,7 +956,7 @@ async function startServer() {
         return res.status(429).json({ error: `Çok fazla mesaj denemesi. ${rl.retryAfter} sn sonra tekrar deneyin.` });
       }
       const b = req.body || {};
-      if (!verifyCaptcha(b.captchaId, b.captchaAnswer)) {
+      if (!(await checkCaptcha(b, ip))) {
         return res.status(400).json({ error: 'Güvenlik doğrulaması hatalı veya süresi dolmuş.', code: 'CAPTCHA' });
       }
       const message = String(b.message || '').trim();

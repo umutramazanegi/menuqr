@@ -149,6 +149,48 @@ export function verifyCaptcha(id: string | undefined, answer: string | undefined
   return String(answer ?? '').trim() === entry.answer;
 }
 
+// ---------------- Cloudflare Turnstile (env ile otomatik aktif) ----------------
+
+export function turnstileConfigured(): boolean {
+  return !!(process.env.TURNSTILE_SECRET_KEY && (process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY));
+}
+
+export function turnstileSiteKey(): string | undefined {
+  return process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || undefined;
+}
+
+export async function verifyTurnstile(token: string | undefined, ip: string): Promise<boolean> {
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret || !token) return false;
+  try {
+    const form = new URLSearchParams();
+    form.set('secret', secret);
+    form.set('response', token);
+    if (ip && ip !== 'unknown') form.set('remoteip', ip);
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
+    });
+    const data = (await res.json()) as { success?: boolean };
+    return data.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Turnstile yapılandırılmışsa onu, değilse yerleşik SVG matematik CAPTCHA'yı doğrular. */
+export async function checkCaptcha(body: Record<string, unknown> | undefined, ip: string): Promise<boolean> {
+  const b = body || {};
+  if (turnstileConfigured()) {
+    return verifyTurnstile(typeof b.turnstileToken === 'string' ? b.turnstileToken : undefined, ip);
+  }
+  return verifyCaptcha(
+    typeof b.captchaId === 'string' ? b.captchaId : undefined,
+    typeof b.captchaAnswer === 'string' ? b.captchaAnswer : undefined,
+  );
+}
+
 // ---------------- Rate limiting ----------------
 
 interface RateEntry {

@@ -60,6 +60,7 @@
       <div class="field full" style="margin-top:12px">
         <label>Güvenlik Doğrulaması *</label>
         <div class="captcha">
+          <div id="cfTurnstile" class="hidden"></div>
           <div class="svg-wrap" id="captchaBox" title="Yenilemek için tıklayın"></div>
           <input id="captchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" required />
         </div>
@@ -96,6 +97,8 @@
 (function(){
   'use strict';
   var captchaId = '';
+  var turnstileEnabled = false;
+  var turnstileToken = '';
   var verifyUserId = '';
 
   function $(id){ return document.getElementById(id); }
@@ -114,7 +117,48 @@
       })
       .catch(function(){ /* yoksay */ });
   }
-  $('captchaBox').addEventListener('click', function(){ loadCaptcha(); });
+  $('captchaBox').addEventListener('click', function(){ if (!turnstileEnabled) loadCaptcha(); });
+
+  function resetCaptchaBox(){
+    if (turnstileEnabled) {
+      turnstileToken = '';
+      try { if (window.turnstile) window.turnstile.reset(); } catch(e){}
+    } else {
+      loadCaptcha();
+    }
+  }
+
+  function initCaptcha(){
+    fetch('/api/captcha-config', { headers: { 'Accept': 'application/json' } })
+      .then(function(r){ return r.json(); })
+      .then(function(c){
+        if (c && c.enabled && c.siteKey) {
+          turnstileEnabled = true;
+          $('captchaBox').classList.add('hidden');
+          $('captchaAnswer').classList.add('hidden');
+          var box = $('cfTurnstile');
+          box.classList.remove('hidden');
+          var s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          s.async = true; s.defer = true;
+          s.onload = function(){
+            try {
+              window.turnstile.render(box, {
+                sitekey: c.siteKey,
+                language: 'tr',
+                callback: function(t){ turnstileToken = t; },
+                'expired-callback': function(){ turnstileToken = ''; },
+                'error-callback': function(){ turnstileToken = ''; }
+              });
+            } catch(e){}
+          };
+          document.head.appendChild(s);
+        } else {
+          loadCaptcha();
+        }
+      })
+      .catch(function(){ loadCaptcha(); });
+  }
 
   function showVerify(userId, email, mailSent){
     verifyUserId = userId;
@@ -157,7 +201,7 @@
     ev.preventDefault();
     var err = $('err'), ok = $('ok');
     setErr(err, ''); hide(ok);
-    if (!captchaId || !$('captchaAnswer').value.trim()) {
+    if (turnstileEnabled ? !turnstileToken : (!captchaId || !$('captchaAnswer').value.trim())) {
       setErr(err, 'Lütfen güvenlik doğrulamasını tamamlayın.');
       return;
     }
@@ -173,7 +217,8 @@
       username: $('username').value.trim(),
       pin: $('pin').value,
       captchaId: captchaId,
-      captchaAnswer: $('captchaAnswer').value.trim()
+      captchaAnswer: $('captchaAnswer').value.trim(),
+      turnstileToken: turnstileToken
     };
     fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d.error || 'Kayıt başarısız'); return d; }); })
@@ -185,7 +230,7 @@
       })
       .catch(function(e){
         setErr(err, e.message);
-        loadCaptcha();
+        resetCaptchaBox();
       })
       .finally(function(){ btn.disabled = false; btn.textContent = '7 Gün Ücretsiz Başla'; });
   });
@@ -239,7 +284,7 @@
   if (v) {
     showVerify(v, params.get('email') || '', true);
   } else {
-    loadCaptcha();
+    initCaptcha();
   }
 })();
 </script>

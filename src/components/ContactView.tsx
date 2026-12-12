@@ -3,6 +3,7 @@ import { Language, RestaurantSettings } from '../types';
 import { Phone, Mail, MapPin, Clock, Instagram, Globe, Share2, Navigation, Check, QrCode, Send, ShieldCheck, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { menuUI } from '../i18n/menu';
+import CaptchaBox, { CaptchaValue } from './CaptchaBox';
 
 interface ContactViewProps {
   settings: RestaurantSettings;
@@ -19,21 +20,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const [formError, setFormError] = useState('');
   const [formSent, setFormSent] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
-  const [captcha, setCaptcha] = useState<{ id: string; svg: string } | null>(null);
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
-
-  const loadCaptcha = async () => {
-    try {
-      const res = await fetch('/api/captcha');
-      if (res.ok) {
-        const data = await res.json();
-        setCaptcha({ id: data.id, svg: data.svg });
-        setCaptchaAnswer('');
-      }
-    } catch (_) { /* yoksay */ }
-  };
-
-  useEffect(() => { loadCaptcha(); }, []);
+  const [captcha, setCaptcha] = useState<CaptchaValue>({ id: '', answer: '', token: '' });
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   // Google Maps: kullanıcı link girdiyse onu, yoksa açık adresten otomatik oluştur
   const hasLocation = !!(settings.googleMapsUrl || settings.address);
@@ -59,7 +47,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
       setFormError('Lütfen mesajınızı yazın.');
       return;
     }
-    if (!captcha || !captchaAnswer.trim()) {
+    const captchaReady = !!captcha.token || (!!captcha.id && !!captcha.answer.trim());
+    if (!captchaReady) {
       setFormError('Lütfen güvenlik doğrulamasını tamamlayın.');
       return;
     }
@@ -73,7 +62,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
           name: formName,
           message: formMessage,
           captchaId: captcha.id,
-          captchaAnswer: captchaAnswer.trim(),
+          captchaAnswer: captcha.answer.trim(),
+          turnstileToken: captcha.token,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -82,10 +72,10 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
       setFormName('');
       setFormMessage('');
       setFormKvkk(false);
-      loadCaptcha();
+      setCaptchaReset((n) => n + 1);
     } catch (err: any) {
       setFormError(err.message || 'Mesaj gönderilemedi');
-      loadCaptcha();
+      setCaptchaReset((n) => n + 1);
     } finally {
       setFormBusy(false);
     }
@@ -297,32 +287,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
             placeholder="Mesajınız *"
             className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
           />
-          <div className="flex items-center gap-2.5">
-            <div
-              className="shrink-0 rounded-xl overflow-hidden border border-[#2e2c3d] bg-[#0e0d13] cursor-pointer"
-              onClick={loadCaptcha}
-              title="Yenilemek için tıklayın"
-              dangerouslySetInnerHTML={{ __html: captcha?.svg || '' }}
-            />
-            <div className="relative flex-1">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={captchaAnswer}
-                onChange={(e) => setCaptchaAnswer(e.target.value)}
-                placeholder="Güvenlik sonucu *"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1d1b26] border border-[#2e2c3d] text-xs text-white focus:outline-none focus:border-[#e5a962]"
-              />
-              <button
-                type="button"
-                onClick={loadCaptcha}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#8c847d] hover:text-[#e5a962]"
-                aria-label="Yenile"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+          <CaptchaBox onChange={(v) => setCaptcha(v)} resetSignal={captchaReset} />
           <label className="flex items-start gap-2 text-[11px] leading-relaxed text-[#9a938c] cursor-pointer">
             <input
               type="checkbox"

@@ -54,6 +54,7 @@ import {
 import { motion } from 'motion/react';
 import { regionalPresets, RegionalPreset } from '../data/regionalPresets';
 import { ImagePickerModal } from './ImagePickerModal';
+import CaptchaBox, { CaptchaValue } from './CaptchaBox';
 
 interface AdminViewProps {
   settings: RestaurantSettings;
@@ -241,9 +242,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sunucu tarafı CAPTCHA (SVG) durumu
-  const [captcha, setCaptcha] = useState<{ id: string; svg: string } | null>(null);
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  // Güvenlik doğrulaması (Turnstile veya SVG) durumu
+  const [captcha, setCaptcha] = useState<CaptchaValue>({ id: '', answer: '', token: '' });
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [mathError, setMathError] = useState(false);
 
   // İki adımlı doğrulama (2FA) adımı
@@ -252,18 +253,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [twoFactorError, setTwoFactorError] = useState(false);
   const [twoFactorBusy, setTwoFactorBusy] = useState(false);
 
-  const loadCaptcha = async () => {
-    try {
-      const res = await fetch('/api/captcha');
-      if (res.ok) {
-        const data = await res.json();
-        setCaptcha({ id: data.id, svg: data.svg });
-        setCaptchaAnswer('');
-      }
-    } catch (_) { /* yoksay */ }
-  };
-
-  useEffect(() => { loadCaptcha(); }, []);
+  const resetCaptcha = () => setCaptchaReset((n) => n + 1);
 
   // Active Admin Tab
   const [activeTab, setActiveTab] = useState<
@@ -596,7 +586,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!captcha || !captchaAnswer.trim()) {
+    const captchaReady = !!captcha.token || (!!captcha.id && !!captcha.answer.trim());
+    if (!captchaReady) {
       setMathError(true);
       setPinError(false);
       return;
@@ -613,7 +604,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
           username: usernameInput,
           pin: pinInput,
           captchaId: captcha.id,
-          captchaAnswer: captchaAnswer.trim(),
+          captchaAnswer: captcha.answer.trim(),
+          turnstileToken: captcha.token,
         }),
       });
 
@@ -626,7 +618,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         setTwoFactorError(false);
         setPinError(false);
         setPinInput('');
-        loadCaptcha();
+        resetCaptcha();
         return;
       }
 
@@ -638,12 +630,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
           return;
         }
         setPinError(true);
-        loadCaptcha();
+        resetCaptcha();
       }
     } catch (err) {
       console.error(err);
       setPinError(true);
-      loadCaptcha();
+      resetCaptcha();
     } finally {
       setIsSubmitting(false);
     }
@@ -668,7 +660,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         if (data.code === 'TWOFA_EXPIRED' || data.code === 'TWOFA_LOCKED') {
           setTwoFactor(null);
           setPinError(true);
-          loadCaptcha();
+          resetCaptcha();
         }
         setTwoFactorError(true);
         setTwoFactorCode('');
@@ -824,7 +816,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   <div className="flex gap-2.5 pt-2">
                     <button
                       type="button"
-                      onClick={() => { setTwoFactor(null); setTwoFactorCode(''); loadCaptcha(); }}
+                      onClick={() => { setTwoFactor(null); setTwoFactorCode(''); resetCaptcha(); }}
                       className="flex-1 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#c8c0b6] text-sm font-semibold transition"
                     >
                       Geri
@@ -898,39 +890,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   )}
                 </div>
 
-                {/* Sunucu doğrulamalı CAPTCHA */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">
-                      Güvenlik Doğrulaması
-                    </label>
-                    <button
-                      type="button"
-                      onClick={loadCaptcha}
-                      className="text-[10px] text-[#e5a962] hover:text-[#f5c278] inline-flex items-center gap-1"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Yenile
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className="shrink-0 rounded-xl overflow-hidden border border-[#2e2c3d] bg-[#0e0d13] cursor-pointer"
-                      onClick={loadCaptcha}
-                      title="Yenilemek için tıklayın"
-                      dangerouslySetInnerHTML={{ __html: captcha?.svg || '' }}
-                    />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={captchaAnswer}
-                      onChange={(e) => setCaptchaAnswer(e.target.value)}
-                      placeholder="Sonuç"
-                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
-                      required
-                    />
-                  </div>
-                  {mathError && <p className="text-xs text-red-400 font-medium mt-1">Lütfen güvenlik doğrulamasını tamamlayın.</p>}
-                </div>
+                {/* Güvenlik doğrulaması (Turnstile / SVG) */}
+                <CaptchaBox onChange={(v) => setCaptcha(v)} resetSignal={captchaReset} />
+                {mathError && <p className="text-xs text-red-400 font-medium mt-1">Lütfen güvenlik doğrulamasını tamamlayın.</p>}
 
                 <div className="flex gap-2.5 pt-2">
                   <button

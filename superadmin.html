@@ -76,6 +76,7 @@
       <div class="field">
         <label>Güvenlik Doğrulaması</label>
         <div style="display:flex;gap:8px;align-items:center">
+          <div id="loginCfTurnstile" style="display:none"></div>
           <div id="loginCaptcha" title="Yenilemek için tıklayın" style="border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#0e0d13;cursor:pointer;flex-shrink:0;display:flex"></div>
           <input id="loginCaptchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" autocomplete="off" required style="flex:1;min-width:0" />
           <button type="button" class="btn small ghost" id="loginCaptchaRefresh" title="Yenile">⟳</button>
@@ -404,14 +405,32 @@
 
   // CAPTCHA
   var captchaId='';
+  var turnstileEnabled=false, turnstileToken='';
   function loadCaptcha(cb){
     fetch('/api/captcha',{headers:{'Accept':'application/json'}}).then(function(r){return r.json()}).then(function(d){
       captchaId=d.id;document.getElementById('loginCaptcha').innerHTML=d.svg||'';document.getElementById('loginCaptchaAnswer').value='';
       if(cb)cb();
     }).catch(function(){});
   }
-  document.getElementById('loginCaptcha').addEventListener('click',function(){loadCaptcha()});
-  document.getElementById('loginCaptchaRefresh').addEventListener('click',function(){loadCaptcha()});
+  function resetCaptchaBox(){
+    if(turnstileEnabled){turnstileToken='';try{if(window.turnstile)window.turnstile.reset()}catch(e){}} else {loadCaptcha()}
+  }
+  function initCaptcha(){
+    fetch('/api/captcha-config',{headers:{'Accept':'application/json'}}).then(function(r){return r.json()}).then(function(c){
+      if(c&&c.enabled&&c.siteKey){
+        turnstileEnabled=true;
+        document.getElementById('loginCaptcha').style.display='none';
+        document.getElementById('loginCaptchaAnswer').style.display='none';
+        document.getElementById('loginCaptchaRefresh').style.display='none';
+        var box=document.getElementById('loginCfTurnstile');box.style.display='block';
+        var s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;s.defer=true;
+        s.onload=function(){try{window.turnstile.render(box,{sitekey:c.siteKey,language:'tr',callback:function(t){turnstileToken=t},'expired-callback':function(){turnstileToken=''},'error-callback':function(){turnstileToken=''}})}catch(e){}};
+        document.head.appendChild(s);
+      } else { loadCaptcha(); }
+    }).catch(function(){ loadCaptcha(); });
+  }
+  document.getElementById('loginCaptcha').addEventListener('click',function(){if(!turnstileEnabled)loadCaptcha()});
+  document.getElementById('loginCaptchaRefresh').addEventListener('click',function(){if(!turnstileEnabled)loadCaptcha()});
 
   // Login
   var pending2faToken=null;
@@ -442,13 +461,13 @@
       return;
     }
     var capAns=document.getElementById('loginCaptchaAnswer').value.trim();
-    if(!captchaId||!capAns){err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.';err.style.display='block';loadCaptcha();return}
-    api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value,captchaId:captchaId,captchaAnswer:capAns})})
+    if(turnstileEnabled ? !turnstileToken : (!captchaId||!capAns)){err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.';err.style.display='block';resetCaptchaBox();return}
+    api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value,captchaId:captchaId,captchaAnswer:capAns,turnstileToken:turnstileToken})})
       .then(function(d){
         if(d.requires2fa&&d.twoFactorToken){show2faStep(d.twoFactorToken);return}
         if(!d.user||(d.user.role!=='superadmin'&&d.user.role!=='super_admin')){throw new Error('Bu hesap süper admin değil')}
         setToken(d.token);bootPanel();
-      }).catch(function(e){err.textContent=e.message;err.style.display='block';loadCaptcha()});
+      }).catch(function(e){err.textContent=e.message;err.style.display='block';resetCaptchaBox()});
   });
   document.getElementById('logoutBtn').addEventListener('click',function(){api('/api/logout',{method:'POST'}).catch(function(){});clearToken();showLogin()});
 
@@ -853,7 +872,7 @@
   Array.prototype.forEach.call(document.querySelectorAll('.modal'),function(m){m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('open')})});
 
   // Başlat
-  if(token())bootPanel();else {showLogin();loadCaptcha();}
+  if(token())bootPanel();else {showLogin();initCaptcha();}
 })();
 </script>
 </body>
