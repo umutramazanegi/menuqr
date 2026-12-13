@@ -22,7 +22,17 @@ let cachedFingerprint = '';
 let cachedTransport: nodemailer.Transporter | null = null;
 
 function buildTransport() {
-  const cfg = db.getSmtpConfig();
+  const dbCfg = db.getSmtpConfig();
+  const cfg = dbCfg.host
+    ? dbCfg
+    : {
+        host: process.env.SMTP_HOST || '',
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: process.env.SMTP_PORT === '465',
+        user: process.env.SMTP_USER || '',
+        pass: process.env.SMTP_PASS || '',
+        from: process.env.SMTP_FROM || '',
+      };
   if (!cfg.host) return { cfg, transport: null as nodemailer.Transporter | null };
 
   const fingerprint = `${cfg.host}:${cfg.port}:${cfg.secure ? 1 : 0}:${cfg.user}:${cfg.pass}`;

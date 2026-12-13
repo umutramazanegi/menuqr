@@ -964,7 +964,7 @@ async function startServer() {
       if (message.length > 3000) return res.status(400).json({ error: 'Mesaj çok uzun.' });
       const u = String((req.query.u as string) || 'admin-1');
       const settings = await db.getSettings(u);
-      const to = String(settings.email || '').trim();
+      const to = 'info@polimersoft.com';
       if (!isValidEmail(to)) return res.status(400).json({ error: 'İşletmenin iletişim e-postası tanımlı değil.' });
       const mail = await sendContactEmail({
         to,
