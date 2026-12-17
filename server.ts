@@ -3,7 +3,7 @@ import path from 'path';
 import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken } from './src/server/db';
 import { createCaptcha, verifyCaptcha, checkCaptcha, turnstileConfigured, turnstileSiteKey, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
 import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
 import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
@@ -184,6 +184,19 @@ async function startServer() {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
+  app.get('/api/unsubscribe', (req, res) => {
+    const ok = unsubscribeByToken(String(req.query.token || ''));
+    const title = ok ? 'İzniniz kaldırıldı' : 'Bağlantı geçersiz';
+    const message = ok
+      ? 'Pazarlama amaçlı e-posta ve SMS gönderimlerinden çıkarıldınız. Teşekkür ederiz.'
+      : 'Bu çıkış bağlantısı geçersiz veya daha önce kullanılmış.';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(ok ? 200 : 404).send(
+      `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;background:#f4f7fb;color:#0a1628;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><div style="background:#fff;border-radius:16px;padding:32px;max-width:420px;text-align:center"><h1 style="font-size:20px;margin:0 0 12px">${title}</h1><p style="font-size:14px;line-height:1.6;margin:0">${message}</p></div></body></html>`
+    );
+  });
+
   // Sunucu tarafında doğrulanan CAPTCHA (SVG matematik)
   app.get('/api/captcha', (req, res) => {
     try {
@@ -273,12 +286,17 @@ async function startServer() {
       if (!isValidEmail(String(b.email || ''))) {
         return res.status(400).json({ error: 'Geçerli bir e-posta adresi girin' });
       }
+      if (b.kvkk !== true) {
+        return res.status(400).json({ error: 'KVKK Aydınlatma Metni onayı gereklidir.' });
+      }
       const result = db.register({
         institutionName: String(b.institutionName || ''),
         name: String(b.name || ''),
         email: String(b.email || ''),
         username: String(b.username || ''),
         pin: String(b.pin || ''),
+        marketing: b.marketing === true,
+        consentIp: ip || null,
       });
       const code = db.createVerificationCode(result.userId, result.email);
       const mail = await sendVerificationEmail({
@@ -962,8 +980,16 @@ async function startServer() {
       const message = String(b.message || '').trim();
       if (!message || message.length < 2) return res.status(400).json({ error: 'Lütfen mesajınızı yazın.' });
       if (message.length > 3000) return res.status(400).json({ error: 'Mesaj çok uzun.' });
+      if (b.kvkk !== true) return res.status(400).json({ error: 'KVKK Aydınlatma Metni onayı gereklidir.' });
       const u = String((req.query.u as string) || 'admin-1');
       const settings = await db.getSettings(u);
+      saveContactMessage({
+        name: String(b.name || ''),
+        message,
+        restaurant: settings.name || '',
+        marketing: b.marketing === true,
+        ip: ip || null,
+      });
       const to = 'info@polimersoft.com';
       if (!isValidEmail(to)) return res.status(400).json({ error: 'İşletmenin iletişim e-postası tanımlı değil.' });
       const mail = await sendContactEmail({

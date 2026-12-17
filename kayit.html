@@ -69,6 +69,10 @@
         <input type="checkbox" id="kvkk" required />
         <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, onaylıyorum. <span style="color:#ef4444">*</span></span>
       </label>
+      <label class="consent">
+        <input type="checkbox" id="marketing" />
+        <span>Ürün, kampanya ve duyurular hakkında e-posta veya SMS ile bilgilendirilmek istiyorum. Bu izni dilediğim zaman geri alabileceğimi biliyorum.</span>
+      </label>
       <button type="submit" id="btn">7 Gün Ücretsiz Başla</button>
       <div id="err" class="err"></div>
       <div id="ok" class="ok"></div>
@@ -216,6 +220,8 @@
       email: $('email').value.trim(),
       username: $('username').value.trim(),
       pin: $('pin').value,
+      kvkk: true,
+      marketing: $('marketing').checked,
       captchaId: captchaId,
       captchaAnswer: $('captchaAnswer').value.trim(),
       turnstileToken: turnstileToken

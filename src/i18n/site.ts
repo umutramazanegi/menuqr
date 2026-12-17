@@ -810,9 +810,9 @@ export const legalDefaults: LegalDefaults = {
         { h: '4. Hukuki Sebepler', p: 'Veriler; sözleşmenin kurulması/ifası, hukuki yükümlülüklerin yerine getirilmesi, meşru menfaat ve açık rıza hukuki sebeplerine dayanılarak KVKK m.5 ve m.6 kapsamında işlenir.' },
         { h: '5. Kişisel Verilerin Aktarılması', p: 'Veriler, hizmetin gerektirdiği ölçüde barındırma ve altyapı sağlayıcıları ile yetkili kamu kurumlarına, KVKK’nın 8 ve 9. maddelerine uygun olarak aktarılabilir. Yurt dışına aktarım yapılması halinde Kanun’un öngördüğü güvenceler sağlanır.' },
         { h: '6. Veri Güvenliği', p: 'Veriler; erişim yetkilendirmesi, şifreleme, izleme ve düzenli yedekleme gibi idari ve teknik tedbirlerle korunur. Kurumlar arası veri izolasyonu sağlanır; her kurum yalnızca kendi verisine erişebilir.' },
-        { h: '7. Saklama Süresi', p: 'Kişisel veriler, işleme amacının gerektirdiği süre ve ilgili mevzuatta öngörülen azami süreler boyunca saklanır; süre sonunda silinir, yok edilir veya anonim hale getirilir.' },
+        { h: '7. Saklama Yeri ve Süresi', p: 'Kişisel veriler, Türkiye\'de bulunan hizmet aldığımız sunucu altyapısında saklanır. Veriler işleme amacının gerektirdiği süre ve ilgili mevzuatta öngörülen azami süreler boyunca (hesap ve işletme verileri üyelik süresi ve sonrasında en fazla 2 yıl, pazarlama izni kayıtları izin geri alınana kadar) saklanır; süre sonunda silinir, yok edilir veya anonim hale getirilir.' },
         { h: '8. İlgili Kişinin Hakları (KVKK m.11)', p: 'Kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse buna ilişkin bilgi talep etme, işlenme amacını öğrenme, eksik/yanlış işlenmişse düzeltilmesini isteme, silinmesini/yok edilmesini isteme, aktarıldığı üçüncü kişileri öğrenme, otomatik sistemlerle analiz sonucu aleyhinize çıkan sonuca itiraz etme ve zararın giderilmesini talep etme haklarına sahipsiniz.' },
-        { h: '9. Başvuru', p: `Haklarınıza ilişkin taleplerinizi ${ENTITY} iletişim kanalları üzerinden yazılı olarak iletebilirsiniz. Başvurular en kısa sürede ve en geç 30 gün içinde yanıtlanır.` },
+        { h: '9. Başvuru', p: `Haklarınıza ilişkin taleplerinizi ${ENTITY} iletişim kanalları veya info@polimersoft.com adresi üzerinden yazılı olarak iletebilirsiniz. Başvurular en kısa sürede ve en geç 30 gün içinde yanıtlanır.` },
       ],
     },
     'cerez-politikasi': {

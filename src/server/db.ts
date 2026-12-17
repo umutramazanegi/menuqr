@@ -162,6 +162,15 @@ CREATE TABLE IF NOT EXISTS site_settings (
   value TEXT
 );
 
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT, email TEXT, message TEXT, restaurant TEXT,
+  consent_marketing INTEGER NOT NULL DEFAULT 0,
+  consent_at TEXT, consent_source TEXT, consent_ip TEXT,
+  unsubscribe_token TEXT, unsubscribed_at TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS EmailCodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -402,6 +411,16 @@ function ensureInstitutionSchema() {
   if (!userCols.includes('email_verified_at')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified_at TEXT');
   if (!userCols.includes('totp_secret')) conn.exec('ALTER TABLE Users ADD COLUMN totp_secret TEXT');
   if (!userCols.includes('totp_enabled')) conn.exec('ALTER TABLE Users ADD COLUMN totp_enabled INTEGER DEFAULT 0');
+  for (const [col, ddl] of [
+    ['consent_marketing', 'INTEGER NOT NULL DEFAULT 0'],
+    ['consent_at', 'TEXT'],
+    ['consent_source', 'TEXT'],
+    ['consent_ip', 'TEXT'],
+    ['unsubscribe_token', 'TEXT'],
+    ['unsubscribed_at', 'TEXT'],
+  ] as const) {
+    if (!userCols.includes(col)) conn.exec(`ALTER TABLE Users ADD COLUMN ${col} ${ddl}`);
+  }
 
   // Varsayılan platform kurumu (mevcut tek-kiracılı veriyi korur)
   let inst = conn.prepare('SELECT * FROM Institutions WHERE user_id = ?').get('admin-1') as any;
@@ -578,6 +597,31 @@ function seedDatabase() {
     });
     tx();
   }
+}
+
+export function saveContactMessage(data: { name?: string; message: string; restaurant?: string; marketing?: boolean; ip?: string | null }) {
+  conn
+    .prepare(
+      'INSERT INTO contact_messages (name, message, restaurant, consent_marketing, consent_at, consent_source, consent_ip, unsubscribe_token) VALUES (?,?,?,?,?,?,?,?)'
+    )
+    .run(
+      String(data.name || '').slice(0, 120),
+      String(data.message || '').slice(0, 4000),
+      String(data.restaurant || '').slice(0, 160),
+      data.marketing ? 1 : 0,
+      new Date().toISOString(),
+      'website_contact_form',
+      data.ip || null,
+      crypto.randomBytes(16).toString('hex')
+    );
+}
+
+export function unsubscribeByToken(token: string): boolean {
+  if (!/^[a-f0-9]{32}$/.test(token)) return false;
+  const now = new Date().toISOString();
+  const u = conn.prepare('UPDATE Users SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
+  const c = conn.prepare('UPDATE contact_messages SET consent_marketing = 0, unsubscribed_at = ? WHERE unsubscribe_token = ?').run(now, token);
+  return u.changes > 0 || c.changes > 0;
 }
 
 export async function initDatabase(): Promise<boolean> {
@@ -981,7 +1025,7 @@ export const db = {
   },
 
   // ---- Yeni kurum kaydı (e-posta doğrulanınca 7 gün trial) ----
-  register(data: { institutionName: string; name: string; email: string; username: string; pin: string }) {
+  register(data: { institutionName: string; name: string; email: string; username: string; pin: string; marketing?: boolean; consentIp?: string | null }) {
     const email = String(data.email || '').trim().toLowerCase();
     const username = String(data.username || '').trim();
     if (!data.institutionName || !data.name || !email || !username || !data.pin) {
@@ -1003,8 +1047,12 @@ export const db = {
         const id = Number(info.lastInsertRowid);
         // Lisans, e-posta doğrulaması tamamlanınca activateTrial ile oluşturulur.
         conn
-          .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified) VALUES (?, ?, ?, ?, ?, ?, 1, 0)')
-          .run(uid, username, hashPassword(String(data.pin)), 'admin', email, id);
+          .prepare('INSERT INTO Users (id, username, pin, role, email, institution_id, active, email_verified, consent_marketing, consent_at, consent_source, consent_ip, unsubscribe_token) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?)')
+          .run(
+            uid, username, hashPassword(String(data.pin)), 'admin', email, id,
+            data.marketing ? 1 : 0, new Date().toISOString(), 'website_register',
+            data.consentIp || null, crypto.randomBytes(16).toString('hex')
+          );
         ensureBlankSettings(uid, String(data.institutionName).trim());
         return id;
       });

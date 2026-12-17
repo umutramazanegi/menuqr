@@ -17,6 +17,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
   const [formName, setFormName] = useState('');
   const [formMessage, setFormMessage] = useState('');
   const [formKvkk, setFormKvkk] = useState(false);
+  const [formMarketing, setFormMarketing] = useState(false);
   const [formError, setFormError] = useState('');
   const [formSent, setFormSent] = useState(false);
   const [formBusy, setFormBusy] = useState(false);
@@ -61,6 +62,8 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
         body: JSON.stringify({
           name: formName,
           message: formMessage,
+          kvkk: true,
+          marketing: formMarketing,
           captchaId: captcha.id,
           captchaAnswer: captcha.answer.trim(),
           turnstileToken: captcha.token,
@@ -72,6 +75,7 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
       setFormName('');
       setFormMessage('');
       setFormKvkk(false);
+      setFormMarketing(false);
       setCaptchaReset((n) => n + 1);
     } catch (err: any) {
       setFormError(err.message || 'Mesaj gönderilemedi');
@@ -299,6 +303,15 @@ export const ContactView: React.FC<ContactViewProps> = ({ settings, lang }) => {
               <a href="/kvkk" target="_blank" rel="noreferrer" className="text-[#e5a962] underline">KVKK Aydınlatma Metni</a>
               'ni okudum, onaylıyorum. <span className="text-red-400">*</span>
             </span>
+          </label>
+          <label className="flex items-start gap-2 text-[11px] leading-relaxed text-[#9a938c] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={formMarketing}
+              onChange={(e) => setFormMarketing(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#e5a962] shrink-0"
+            />
+            <span>Ürün, kampanya ve duyurular hakkında e-posta veya SMS ile bilgilendirilmek istiyorum. Bu izni dilediğim zaman geri alabileceğimi biliyorum.</span>
           </label>
           {formError && <p className="text-[11px] text-red-400">{formError}</p>}
           {formSent && <p className="text-[11px] text-green-400 inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Mesajınız başarıyla gönderildi. En kısa sürede dönüş yapılacaktır.</p>}
