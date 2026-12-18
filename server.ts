@@ -3,7 +3,7 @@ import path from 'path';
 import cors from 'cors';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken, logAudit } from './src/server/db';
 import { createCaptcha, verifyCaptcha, checkCaptcha, turnstileConfigured, turnstileSiteKey, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
 import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
 import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
@@ -186,6 +186,7 @@ async function startServer() {
 
   app.get('/api/unsubscribe', (req, res) => {
     const ok = unsubscribeByToken(String(req.query.token || ''));
+    if (ok) logAudit('consent.unsubscribe', 'Pazarlama izni kaldırıldı', req.ip);
     const title = ok ? 'İzniniz kaldırıldı' : 'Bağlantı geçersiz';
     const message = ok
       ? 'Pazarlama amaçlı e-posta ve SMS gönderimlerinden çıkarıldınız. Teşekkür ederiz.'
@@ -453,8 +454,10 @@ async function startServer() {
         const token = db.createSession(user.id);
         setSessionCookie(res, token);
         const license = licenseStatusByUserId(user.id);
+        logAudit('auth.login.ok', `Giriş: ${String(username || '').slice(0, 60)}`, ip, user.id || null, null);
         res.json({ success: true, user, token, license });
       } else {
+        logAudit('auth.login.fail', `Başarısız giriş: ${String(username || '').slice(0, 60)}`, ip);
         res.status(401).json({ success: false, error: 'Kullanıcı adı veya şifre hatalı' });
       }
     } catch (err: any) {

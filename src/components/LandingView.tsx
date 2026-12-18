@@ -354,6 +354,10 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
             })}
           </div>
           <p className="text-center text-[11px] text-[#6f6862] mt-6 max-w-2xl mx-auto">{P.note}</p>
+          <div className="mx-auto mt-5 max-w-3xl rounded-2xl border border-[#e5a962]/20 bg-[#14131b] p-4 text-center text-[11px] leading-relaxed text-[#a49d95]">
+            <strong className="text-[#f5e6d3]">Ön Bilgilendirme:</strong> Paket fiyatlarına KDV dahildir; fiyatlar TL cinsindendir. Hizmet dijitaldir, ödeme onaylandığında lisans hesabınıza elektronik olarak tanımlanır. 6502 sayılı Kanun m.15/1-ğ uyarınca dijital hizmetin ifasına başlandığı anda cayma hakkı kullanılamaz; ifaya başlanmamışsa 14 gün içinde iade edilir. Abonelik süre sonunda otomatik yenilenmez; talebiniz üzerine uzatılır. Ayrıntılar için{' '}
+            <a href="/kvkk" target="_blank" rel="noreferrer" className="font-semibold text-[#e5a962] underline underline-offset-2">KVKK ve Ön Bilgilendirme</a> metnine bakın.
+          </div>
         </section>
 
         {/* Pre-Footer / Brand Band (Bottom CTA) */}

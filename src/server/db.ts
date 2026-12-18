@@ -171,6 +171,17 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER,
+  actor TEXT,
+  action TEXT NOT NULL,
+  detail TEXT,
+  ip TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+
 CREATE TABLE IF NOT EXISTS EmailCodes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL,
@@ -614,6 +625,16 @@ export function saveContactMessage(data: { name?: string; message: string; resta
       data.ip || null,
       crypto.randomBytes(16).toString('hex')
     );
+}
+
+export function logAudit(action: string, detail: string, ip?: string | null, actor?: string | null, tenantId?: number | null): void {
+  try {
+    conn
+      .prepare('INSERT INTO audit_logs (tenant_id, actor, action, detail, ip, created_at) VALUES (?,?,?,?,?,?)')
+      .run(tenantId ?? null, actor || null, action, String(detail || '').slice(0, 800), ip || null, new Date().toISOString());
+  } catch {
+    /* log yazımı işlemi engellemez */
+  }
 }
 
 export function unsubscribeByToken(token: string): boolean {
