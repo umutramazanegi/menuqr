@@ -194,7 +194,7 @@
       $('verifySub').innerHTML = '<strong>' + escapeHtml(email) + '</strong> adresine gönderilen 6 haneli doğrulama kodunu girin. Kod 10 dakika geçerlidir.';
     }
     var msg = mailSent === false
-      ? 'SMTP yapılandırılmadığı için e-posta gönderilemedi. Yöneticiyle iletişime geçin.'
+      ? 'Kayıt oluşturuldu ancak doğrulama e-postası gönderilemedi. "Tekrar gönder" butonunu deneyin; sorun sürerse info@polimersoft.com ile iletişime geçin.'
       : 'Doğrulama kodu e-posta adresinize gönderildi.';
     setErr($('verr'), mailSent === false ? msg : '');
     $('otp').focus();
@@ -309,7 +309,7 @@
       .then(function(r){ return r.json().then(function(d){ if (!r.ok) { var e = new Error(d.error || 'Gönderilemedi'); e.wait = d.waitSeconds; throw e; } return d; }); })
       .then(function(d){
         if (d.devCode) console.log('DEV doğrulama kodu:', d.devCode);
-        setErr(err, d.mailSent === false ? 'SMTP tanımlı değil; e-posta gönderilemedi.' : '');
+        setErr(err, d.mailSent === false ? 'E-posta gönderilemedi. Lütfen biraz sonra tekrar deneyin veya info@polimersoft.com ile iletişime geçin.' : '');
         show(ok); ok.textContent = d.message || 'Yeni kod gönderildi.';
         startResendCooldown(d.waitSeconds || 60);
       })

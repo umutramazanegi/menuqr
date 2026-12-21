@@ -379,7 +379,7 @@ async function startServer() {
         userId: result.userId,
         email: result.email,
         institutionCode: result.code,
-        mailSent: !mail.skipped,
+        mailSent: !!mail.ok && !mail.skipped,
         message: 'Doğrulama kodu e-posta adresinize gönderildi. 10 dakika içinde doğrulayın.',
         // SMTP tanımlı değilse ve üretim dışı ortamdaysa kodu geliştiriciye göster
         devCode: process.env.NODE_ENV !== 'production' && mail.skipped ? code : undefined,
@@ -446,7 +446,7 @@ async function startServer() {
       const mail = await sendVerificationEmail({ to: user.email, code, institutionName: inst?.name });
       res.json({
         ok: true,
-        mailSent: !mail.skipped,
+        mailSent: !!mail.ok && !mail.skipped,
         waitSeconds: 60,
         message: 'Yeni doğrulama kodu gönderildi.',
         devCode: process.env.NODE_ENV !== 'production' && mail.skipped ? code : undefined,
