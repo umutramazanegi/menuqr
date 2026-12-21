@@ -62,7 +62,7 @@
         <div class="captcha">
           <div id="cfTurnstile" class="hidden"></div>
           <div class="svg-wrap" id="captchaBox" title="Yenilemek için tıklayın"></div>
-          <input id="captchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" required />
+          <input id="captchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" />
         </div>
       </div>
       <label class="consent">
@@ -143,6 +143,7 @@
     if (cf) cf.classList.add('hidden');
     document.getElementById('captchaBox').classList.remove('hidden');
     document.getElementById('captchaAnswer').classList.remove('hidden');
+    document.getElementById('captchaAnswer').disabled = false;
     loadCaptcha();
   }
 
@@ -154,6 +155,7 @@
           turnstileEnabled = true;
           $('captchaBox').classList.add('hidden');
           $('captchaAnswer').classList.add('hidden');
+          $('captchaAnswer').disabled = true;
           var box = $('cfTurnstile');
           box.classList.remove('hidden');
           var s = document.createElement('script');

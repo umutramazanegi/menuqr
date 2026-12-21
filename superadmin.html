@@ -78,7 +78,7 @@
         <div style="display:flex;gap:8px;align-items:center">
           <div id="loginCfTurnstile" style="display:none"></div>
           <div id="loginCaptcha" title="Yenilemek için tıklayın" style="border:1px solid var(--border);border-radius:9px;overflow:hidden;background:#0e0d13;cursor:pointer;flex-shrink:0;display:flex"></div>
-          <input id="loginCaptchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" autocomplete="off" required style="flex:1;min-width:0" />
+          <input id="loginCaptchaAnswer" inputmode="numeric" placeholder="Sonucu yazın" autocomplete="off" style="flex:1;min-width:0" />
           <button type="button" class="btn small ghost" id="loginCaptchaRefresh" title="Yenile">⟳</button>
         </div>
       </div>
@@ -426,6 +426,19 @@
       if(cb)cb();
     }).catch(function(){});
   }
+  var tsFallbackTimer=null;
+  function enableSvgFallback(){
+    if(!turnstileEnabled)return;
+    turnstileEnabled=false;turnstileToken='';
+    if(tsFallbackTimer){clearTimeout(tsFallbackTimer);tsFallbackTimer=null}
+    try{if(window.turnstile&&window.turnstile.remove)window.turnstile.remove()}catch(e){}
+    var box=document.getElementById('loginCfTurnstile');box.style.display='none';box.innerHTML='';
+    document.getElementById('loginCaptcha').style.display='';
+    document.getElementById('loginCaptchaAnswer').style.display='';
+    document.getElementById('loginCaptchaRefresh').style.display='';
+    document.getElementById('loginCaptchaAnswer').disabled=false;
+    loadCaptcha();
+  }
   function resetCaptchaBox(){
     if(turnstileEnabled){turnstileToken='';try{if(window.turnstile)window.turnstile.reset()}catch(e){}} else {loadCaptcha()}
   }
@@ -435,10 +448,13 @@
         turnstileEnabled=true;
         document.getElementById('loginCaptcha').style.display='none';
         document.getElementById('loginCaptchaAnswer').style.display='none';
+        document.getElementById('loginCaptchaAnswer').disabled=true;
         document.getElementById('loginCaptchaRefresh').style.display='none';
         var box=document.getElementById('loginCfTurnstile');box.style.display='block';
         var s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;s.defer=true;
-        s.onload=function(){try{window.turnstile.render(box,{sitekey:c.siteKey,language:'tr',callback:function(t){turnstileToken=t},'expired-callback':function(){turnstileToken=''},'error-callback':function(){turnstileToken=''}})}catch(e){}};
+        tsFallbackTimer=setTimeout(function(){if(!turnstileToken&&!(box&&box.querySelector('iframe')))enableSvgFallback()},8000);
+        s.onload=function(){try{window.turnstile.render(box,{sitekey:c.siteKey,language:'tr',callback:function(t){turnstileToken=t;if(tsFallbackTimer){clearTimeout(tsFallbackTimer);tsFallbackTimer=null}},'expired-callback':function(){turnstileToken=''},'error-callback':function(){turnstileToken='';enableSvgFallback()}})}catch(e){enableSvgFallback()}};
+        s.onerror=function(){enableSvgFallback()};
         document.head.appendChild(s);
       } else { loadCaptcha(); }
     }).catch(function(){ loadCaptcha(); });
@@ -475,7 +491,13 @@
       return;
     }
     var capAns=document.getElementById('loginCaptchaAnswer').value.trim();
-    if(turnstileEnabled ? !turnstileToken : (!captchaId||!capAns)){err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.';err.style.display='block';resetCaptchaBox();return}
+    if(turnstileEnabled && !turnstileToken){
+      var cfBox=document.getElementById('loginCfTurnstile');
+      if(!cfBox||!cfBox.querySelector('iframe')){enableSvgFallback();err.textContent='Güvenlik doğrulaması tamamlanamadı. Lütfen matematik sorusunu yanıtlayıp tekrar deneyin.'}
+      else{err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.'}
+      err.style.display='block';return;
+    }
+    if(!turnstileEnabled && (!captchaId||!capAns)){err.textContent='Lütfen güvenlik doğrulamasını tamamlayın.';err.style.display='block';resetCaptchaBox();return}
     api('/api/admin/login',{method:'POST',body:JSON.stringify({username:document.getElementById('loginUser').value.trim(),pin:document.getElementById('loginPin').value,captchaId:captchaId,captchaAnswer:capAns,turnstileToken:turnstileToken})})
       .then(function(d){
         if(d.requires2fa&&d.twoFactorToken){show2faStep(d.twoFactorToken);return}
