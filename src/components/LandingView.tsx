@@ -473,17 +473,23 @@ export const LandingView: React.FC<LandingProps> = ({ onOpenAdmin, lang, onSelec
               <div>
                 <h4 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#e5a962] mb-4">{L.siteFooter.contact}</h4>
                 <p className="text-sm text-[#8c847d] mb-3">{L.siteFooter.contactNote}</p>
-                <a href="mailto:info@polimersoft.com" className="inline-flex items-center gap-2 text-sm text-[#a49d95] hover:text-[#e5a962] transition">
-                  <Mail className="w-4 h-4" />
-                  info@polimersoft.com
-                </a>
+                <div className="space-y-2 text-sm text-[#a49d95]">
+                  <p>Polimersoft</p>
+                  <p>Gaziosmanpaşa, İstanbul</p>
+                  <a href="tel:+905435073342" className="block hover:text-[#e5a962] transition">+90 543 507 33 42</a>
+                  <a href="mailto:info@polimersoft.com" className="inline-flex items-center gap-2 hover:text-[#e5a962] transition">
+                    <Mail className="w-4 h-4" />
+                    info@polimersoft.com
+                  </a>
+                </div>
               </div>
             </div>
 
             {/* Bottom bar */}
             <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
               <p className="text-xs text-[#6f6862] text-center sm:text-start">
-                &copy; {new Date().getFullYear()} Polimersoft. {ui.footer.rights}
+                &copy; {new Date().getFullYear()} Polimersoft. {ui.footer.rights}<br />
+                Gaziosmanpaşa, İstanbul &middot; +90 543 507 33 42 &middot; info@polimersoft.com
               </p>
               <button onClick={() => openCookieSettings()} className="inline-flex items-center gap-1.5 text-xs text-[#8c847d] hover:text-[#e5a962] transition">
                 <Cookie className="w-3.5 h-3.5" />

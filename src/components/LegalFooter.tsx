@@ -11,6 +11,9 @@ export const LegalFooter: React.FC<Props> = ({ lang, compact }) => {
   return (
     <div dir={rtl ? 'rtl' : 'ltr'} className={compact ? 'mt-6' : 'mt-10'}>
       <div className="border-t border-white/10 pt-5">
+        <p className="text-center text-[12px] text-[#8c847d] mb-3">
+          Polimersoft &middot; Gaziosmanpaşa, İstanbul &middot; +90 543 507 33 42 &middot; info@polimersoft.com
+        </p>
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] text-[#8c847d]">
           <a href="/kvkk" className="hover:text-[#e5a962] transition">{f.kvkk}</a>
           <a href="/cerez-politikasi" className="hover:text-[#e5a962] transition">{f.cookiePolicy}</a>

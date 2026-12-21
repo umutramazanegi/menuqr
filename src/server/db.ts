@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS RestaurantSettings (
   phone TEXT, phoneRaw TEXT, email TEXT, address TEXT,
   googleMapsUrl TEXT, hoursWeekday TEXT, hoursWeekend TEXT, hoursNote TEXT,
   instagramUrl TEXT, websiteUrl TEXT,
-  adminPin TEXT DEFAULT '1234',
+  adminPin TEXT DEFAULT '',
   themeColor TEXT DEFAULT '#e5a962',
   galleryImage1 TEXT, galleryImage2 TEXT, region TEXT,
   updatedAt TEXT DEFAULT (datetime('now'))
@@ -526,17 +526,23 @@ function seedDatabase() {
     const s: any = { ...initialSettings };
     const cols = ['userId', ...SETTINGS_COLUMNS];
     const placeholders = cols.map((c) => '@' + c).join(', ');
-    const values: any = { userId: 'admin-1', adminPin: process.env.ADMIN_PIN || s.adminPin || '1234' };
+    const values: any = { userId: 'admin-1', adminPin: '' };
     for (const col of SETTINGS_COLUMNS) values[col] = s[col] ?? '';
+    values.adminPin = '';
     conn.prepare(`INSERT INTO RestaurantSettings (${cols.join(', ')}) VALUES (${placeholders})`).run(values);
   }
 
   const usersCount = (conn.prepare('SELECT COUNT(*) as c FROM Users').get() as any).c;
   if (usersCount === 0) {
+    let initialPin = String(process.env.ADMIN_PIN || '').trim();
+    if (!initialPin) {
+      initialPin = String(crypto.randomInt(10000000, 99999999));
+      console.warn(`[SQLite] ADMIN_PIN tanımlı değil, rastgele ilk yönetici PIN'i üretildi: ${initialPin}`);
+    }
     conn.prepare('INSERT INTO Users (id, username, pin, role) VALUES (?, ?, ?, ?)').run(
       'admin-1',
       'admin',
-      process.env.ADMIN_PIN || initialSettings.adminPin || '1234',
+      hashPassword(initialPin),
       'superadmin'
     );
   }
@@ -650,6 +656,16 @@ export async function initDatabase(): Promise<boolean> {
     conn.exec(DDL_SCHEMA_SQL);
     seedDatabase();
     ensureInstitutionSchema();
+    // Eski sürümlerden kalan düz metin PIN'leri ve ayarlardaki açık adminPin'i temizle
+    try {
+      const plainUsers = conn.prepare('SELECT id, pin FROM Users').all() as any[];
+      for (const u of plainUsers) {
+        if (u.pin && !isHashed(String(u.pin))) {
+          conn.prepare('UPDATE Users SET pin = ? WHERE id = ?').run(hashPassword(String(u.pin)), u.id);
+        }
+      }
+      conn.prepare("UPDATE RestaurantSettings SET adminPin = '' WHERE adminPin IS NOT NULL AND adminPin != ''").run();
+    } catch { /* yoksay */ }
     isReady = true;
     lastDbError = null;
     console.log(`[SQLite] Hazır: ${DB_PATH}`);

@@ -243,7 +243,7 @@ export interface SiteUIStrings {
       contact: 'İletişim',
     },
     consent: {
-      kvkk: "KVKK Aydınlatma Metni'ni okudum ve onaylıyorum.",
+      kvkk: "KVKK Aydınlatma Metni'ni okudum, aydınlatıldım.",
       required: 'Devam etmek için KVKK onayı gereklidir.',
     },
     legalTitles: {
@@ -359,7 +359,7 @@ export interface SiteUIStrings {
       contact: 'Contact',
     },
     consent: {
-      kvkk: 'I have read and accept the KVKK Privacy Notice.',
+      kvkk: 'I have read and been informed by the KVKK Privacy Notice.',
       required: 'KVKK consent is required to continue.',
     },
     legalTitles: {
@@ -475,7 +475,7 @@ export interface SiteUIStrings {
       contact: 'Kontakt',
     },
     consent: {
-      kvkk: 'Ich habe den KVKK-Datenschutzhinweis gelesen und akzeptiere ihn.',
+      kvkk: 'Ich habe den KVKK-Datenschutzhinweis gelesen und wurde informiert.',
       required: 'Zur Fortsetzung ist die KVKK-Zustimmung erforderlich.',
     },
     legalTitles: {
@@ -808,7 +808,7 @@ export const legalDefaults: LegalDefaults = {
         { h: '2. İşlenen Kişisel Veriler', p: 'Kimlik (ad, soyad), iletişim (e-posta, telefon), kurum/restoran bilgileri, kullanıcı hesabı ve oturum bilgileri, lisans ve abonelik bilgileri, işlem güvenliği ile site kullanımına ilişkin teknik veriler (IP, tarayıcı, cihaz) işlenebilmektedir.' },
         { h: '3. İşleme Amaçları', p: 'Hizmetin sunulması ve sürdürülmesi, hesap ve lisans yönetimi, kimlik doğrulama ve güvenlik, müşteri desteği, yasal yükümlülüklerin yerine getirilmesi, hizmet kalitesinin ölçülmesi ve iyileştirilmesi amaçlarıyla işlenir.' },
         { h: '4. Hukuki Sebepler', p: 'Veriler; sözleşmenin kurulması/ifası, hukuki yükümlülüklerin yerine getirilmesi, meşru menfaat ve açık rıza hukuki sebeplerine dayanılarak KVKK m.5 ve m.6 kapsamında işlenir.' },
-        { h: '5. Kişisel Verilerin Aktarılması', p: 'Veriler, hizmetin gerektirdiği ölçüde barındırma ve altyapı sağlayıcıları ile yetkili kamu kurumlarına, KVKK’nın 8 ve 9. maddelerine uygun olarak aktarılabilir. Yurt dışına aktarım yapılması halinde Kanun’un öngördüğü güvenceler sağlanır.' },
+        { h: '5. Kişisel Verilerin Aktarılması', p: 'Veriler, hizmetin gerektirdiği ölçüde barındırma ve altyapı sağlayıcıları ile yetkili kamu kurumlarına, KVKK’nın 8 ve 9. maddelerine uygun olarak aktarılabilir. Site güvenliği için Cloudflare Turnstile (CAPTCHA) ve iletişim için WhatsApp kullanılması halinde ilgili veriler yurt dışındaki bu hizmet sağlayıcılarına aktarılabilir; bu aktarımlar için Kanun’un öngördüğü güvenceler sağlanır.' },
         { h: '6. Veri Güvenliği', p: 'Veriler; erişim yetkilendirmesi, şifreleme, izleme ve düzenli yedekleme gibi idari ve teknik tedbirlerle korunur. Kurumlar arası veri izolasyonu sağlanır; her kurum yalnızca kendi verisine erişebilir.' },
         { h: '7. Saklama Yeri ve Süresi', p: 'Kişisel veriler, Türkiye\'de bulunan hizmet aldığımız sunucu altyapısında saklanır. Veriler işleme amacının gerektirdiği süre ve ilgili mevzuatta öngörülen azami süreler boyunca (hesap ve işletme verileri üyelik süresi ve sonrasında en fazla 2 yıl, pazarlama izni kayıtları izin geri alınana kadar) saklanır; süre sonunda silinir, yok edilir veya anonim hale getirilir.' },
         { h: '8. İlgili Kişinin Hakları (KVKK m.11)', p: 'Kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse buna ilişkin bilgi talep etme, işlenme amacını öğrenme, eksik/yanlış işlenmişse düzeltilmesini isteme, silinmesini/yok edilmesini isteme, aktarıldığı üçüncü kişileri öğrenme, otomatik sistemlerle analiz sonucu aleyhinize çıkan sonuca itiraz etme ve zararın giderilmesini talep etme haklarına sahipsiniz.' },
@@ -862,7 +862,7 @@ export const legalDefaults: LegalDefaults = {
         { h: '2. Data Processed', p: 'Identity (name, surname), contact (email, phone), business/restaurant details, account and session data, license and subscription data, and technical data (IP, browser, device) may be processed.' },
         { h: '3. Purposes', p: 'Providing and maintaining the service, account and license management, authentication and security, customer support, legal compliance, and measuring and improving service quality.' },
         { h: '4. Legal Grounds', p: 'Processing relies on the performance of a contract, legal obligations, legitimate interest and explicit consent under KVKK Articles 5 and 6.' },
-        { h: '5. Transfers', p: 'Data may be transferred to hosting/infrastructure providers and competent public authorities as required, in line with Articles 8 and 9 of the KVKK, with appropriate safeguards for cross-border transfers.' },
+        { h: '5. Transfers', p: 'Data may be transferred to hosting/infrastructure providers and competent public authorities as required, in line with Articles 8 and 9 of the KVKK. Where Cloudflare Turnstile (CAPTCHA) is used for site security or WhatsApp for contact, relevant data may be transferred to these providers abroad, with appropriate safeguards under the KVKK.' },
         { h: '6. Security', p: 'Data is protected by administrative and technical measures such as authorization, encryption, monitoring and regular backups. Data is isolated between institutions.' },
         { h: '7. Retention', p: 'Personal data is retained for the period required by the processing purpose and legal maximum periods, then deleted, destroyed or anonymized.' },
         { h: '8. Your Rights (Article 11)', p: 'You have the right to learn whether your data is processed, request information, learn the purpose, request correction, request deletion/destruction, learn recipients, object to automated analysis results and claim compensation for damages.' },
@@ -915,7 +915,7 @@ export const legalDefaults: LegalDefaults = {
         { h: '2. Verarbeitete Daten', p: 'Identitätsdaten (Vor-/Nachname), Kontakt (E-Mail, Telefon), Betriebs-/Restaurantinformationen, Konto- und Sitzungsdaten, Lizenz- und Abodaten sowie technische Daten (IP, Browser, Gerät).' },
         { h: '3. Zwecke', p: 'Erbringung und Aufrechterhaltung des Dienstes, Konto- und Lizenzverwaltung, Authentifizierung und Sicherheit, Kundensupport, gesetzliche Pflichten sowie Messung und Verbesserung der Dienstqualität.' },
         { h: '4. Rechtsgrundlagen', p: 'Die Verarbeitung stützt sich auf Vertragserfüllung, gesetzliche Pflichten, berechtigtes Interesse und ausdrückliche Einwilligung gemäß Art. 5 und 6 KVKK.' },
-        { h: '5. Weitergabe', p: 'Daten können an Hosting-/Infrastrukturanbieter und zuständige Behörden übermittelt werden, im Einklang mit Art. 8 und 9 KVKK und mit geeigneten Garantien.' },
+        { h: '5. Weitergabe', p: 'Daten können an Hosting-/Infrastrukturanbieter und zuständige Behörden übermittelt werden, im Einklang mit Art. 8 und 9 KVKK und mit geeigneten Garantien. Bei Nutzung von Cloudflare Turnstile (CAPTCHA) oder WhatsApp können relevante Daten an diese Anbieter im Ausland übermittelt werden.' },
         { h: '6. Sicherheit', p: 'Daten werden durch Berechtigungen, Verschlüsselung, Überwachung und regelmäßige Backups geschützt. Daten sind zwischen Institutionen isoliert.' },
         { h: '7. Speicherdauer', p: 'Daten werden für den erforderlichen Zeitraum und gesetzliche Höchstfristen gespeichert, danach gelöscht, vernichtet oder anonymisiert.' },
         { h: '8. Ihre Rechte (Art. 11)', p: 'Sie haben das Recht auf Auskunft, Berichtigung, Löschung/Vernichtung, Information über Empfänger, Widerspruch gegen automatisierte Ergebnisse und Schadensersatz.' },

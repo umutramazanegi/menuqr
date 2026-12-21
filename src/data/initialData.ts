@@ -1,4 +1,4 @@
-import { Category, MenuItem, RestaurantSettings } from '../types';
+﻿import { Category, MenuItem, RestaurantSettings } from '../types';
 
 export const initialSettings: RestaurantSettings = {
   name: 'Polimersoft',
@@ -31,7 +31,7 @@ export const initialSettings: RestaurantSettings = {
   hoursNote: "Dicle'nin sesi eşliğinde, her gün hizmetinizdeyiz.",
   instagramUrl: 'https://instagram.com/polimersoft',
   websiteUrl: 'https://menu.polimersoft.com',
-  adminPin: '1234',
+  adminPin: '',
   themeColor: '#e5a962',
 };
 

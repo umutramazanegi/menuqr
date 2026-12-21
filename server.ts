@@ -16,7 +16,21 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  app.use(cors());
+  const ALLOWED_ORIGINS = new Set(
+    [
+      process.env.APP_URL || 'https://menu.polimersoft.com',
+      'https://menu.polimersoft.com',
+      'http://localhost:5173',
+      'http://localhost:3000',
+    ].filter(Boolean)
+  );
+  app.use(cors({
+    origin(origin, cb) {
+      if (!origin || ALLOWED_ORIGINS.has(origin)) return cb(null, true);
+      return cb(null, false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  }));
   app.use(express.json({ limit: '10mb' }));
   app.set('trust proxy', true);
 
