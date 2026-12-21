@@ -83,6 +83,7 @@
   <div id="verifyView" class="hidden">
     <h1>E-postanızı Doğrulayın</h1>
     <p class="sub" id="verifySub">E-posta adresinize gönderilen 6 haneli doğrulama kodunu girin. Kod 10 dakika geçerlidir.</p>
+    <p class="note" id="verifyHint" style="margin:-8px 0 16px">E-posta gelmediyse spam / gereksiz klasörünü kontrol etmeyi unutmayın.</p>
     <form id="vf">
       <div class="field full">
         <label>Doğrulama Kodu</label>
@@ -312,7 +313,7 @@
       .then(function(d){
         if (d.devCode) console.log('DEV doğrulama kodu:', d.devCode);
         setErr(err, d.mailSent === false ? 'E-posta gönderilemedi. Lütfen biraz sonra tekrar deneyin veya info@polimersoft.com ile iletişime geçin.' : '');
-        show(ok); ok.textContent = d.message || 'Yeni kod gönderildi.';
+        show(ok); ok.textContent = (d.message || 'Yeni kod gönderildi.') + ' E-posta gelmediyse spam / gereksiz klasörünü kontrol etmeyi unutmayın.';
         startResendCooldown(d.waitSeconds || 60);
       })
       .catch(function(e){

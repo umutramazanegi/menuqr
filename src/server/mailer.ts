@@ -9,6 +9,8 @@ import { escapeHtml } from './security';
 // =======================================================
 
 export const BRAND_NAME = 'Polimersoft';
+export const EMAIL_FOOTER_NOTE =
+  'E-postayı gelen kutunuzda göremiyorsanız spam / gereksiz klasörünü kontrol etmeyi unutmayın. Gönderen adresini (info@polimersoft.com) güvenli listeye ekleyebilirsiniz.';
 
 export interface SendMailInput {
   to: string;
@@ -104,6 +106,9 @@ function layout(inner: string): string {
           <p style="margin:0;color:#6f6862;font-size:11px;line-height:1.6;">
             Bu e-posta ${BRAND_NAME} QR Menü sistemi tarafından otomatik gönderilmiştir. Bu işlemi siz başlatmadıysanız dikkate almayınız.
           </p>
+          <p style="margin:8px 0 0;color:#8c847d;font-size:11px;line-height:1.6;">
+            ${EMAIL_FOOTER_NOTE}
+          </p>
           <p style="margin:8px 0 0;color:#6f6862;font-size:11px;">© ${new Date().getFullYear()} ${BRAND_NAME}. Tüm hakları saklıdır.</p>
         </td></tr>
       </table>
@@ -128,7 +133,7 @@ export async function sendVerificationEmail(opts: { to: string; code: string; in
     to: opts.to,
     subject: `${BRAND_NAME} • E-posta Doğrulama Kodunuz`,
     html: layout(inner),
-    text: `${BRAND_NAME} doğrulama kodunuz: ${opts.code} (10 dakika geçerlidir)`,
+    text: `${BRAND_NAME} doğrulama kodunuz: ${opts.code} (10 dakika geçerlidir)\n\n${EMAIL_FOOTER_NOTE}`,
   });
 }
 
@@ -145,6 +150,6 @@ export async function sendContactEmail(opts: { to: string; name: string; message
     to: opts.to,
     subject: `${BRAND_NAME} • Yeni İletişim Mesajı`,
     html: layout(inner),
-    text: `Ad: ${opts.name || '-'}\nMesaj: ${opts.message}`,
+    text: `Ad: ${opts.name || '-'}\nMesaj: ${opts.message}\n\n${EMAIL_FOOTER_NOTE}`,
   });
 }
