@@ -183,7 +183,8 @@ export async function verifyTurnstile(token: string | undefined, ip: string): Pr
 export async function checkCaptcha(body: Record<string, unknown> | undefined, ip: string): Promise<boolean> {
   const b = body || {};
   if (turnstileConfigured()) {
-    return verifyTurnstile(typeof b.turnstileToken === 'string' ? b.turnstileToken : undefined, ip);
+    const token = typeof b.turnstileToken === 'string' ? b.turnstileToken : undefined;
+    if (token && (await verifyTurnstile(token, ip))) return true;
   }
   return verifyCaptcha(
     typeof b.captchaId === 'string' ? b.captchaId : undefined,

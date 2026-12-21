@@ -55,6 +55,15 @@ export default function CaptchaBox({
   const widgetId = useRef<string | null>(null);
   const cbRef = useRef(onChange);
   cbRef.current = onChange;
+  const fallbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const switchToSvg = useCallback(() => {
+    if (fallbackTimer.current) {
+      clearTimeout(fallbackTimer.current);
+      fallbackTimer.current = null;
+    }
+    setMode('svg');
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -93,23 +102,54 @@ export default function CaptchaBox({
   useEffect(() => {
     if (mode !== 'turnstile' || !siteKey) return;
     let cancelled = false;
+    let gotToken = false;
+    if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+    fallbackTimer.current = setTimeout(() => {
+      const hasWidget = !!boxRef.current && !!boxRef.current.querySelector('iframe');
+      if (!cancelled && !gotToken && !hasWidget) {
+        cbRef.current({ id: '', answer: '', token: '' });
+        switchToSvg();
+      }
+    }, 8000);
     loadTurnstile()
       .then(() => {
         if (cancelled || !boxRef.current || !window.turnstile) return;
         boxRef.current.innerHTML = '';
-        widgetId.current = window.turnstile.render(boxRef.current, {
-          sitekey: siteKey,
-          language: (typeof navigator !== 'undefined' && navigator.language ? navigator.language.slice(0, 2) : 'tr'),
-          callback: (token: string) => cbRef.current({ id: '', answer: '', token }),
-          'expired-callback': () => cbRef.current({ id: '', answer: '', token: '' }),
-          'error-callback': () => cbRef.current({ id: '', answer: '', token: '' }),
-        });
+        try {
+          widgetId.current = window.turnstile.render(boxRef.current, {
+            sitekey: siteKey,
+            language: (typeof navigator !== 'undefined' && navigator.language ? navigator.language.slice(0, 2) : 'tr'),
+            callback: (token: string) => {
+              gotToken = true;
+              if (fallbackTimer.current) {
+                clearTimeout(fallbackTimer.current);
+                fallbackTimer.current = null;
+              }
+              cbRef.current({ id: '', answer: '', token });
+            },
+            'expired-callback': () => cbRef.current({ id: '', answer: '', token: '' }),
+            'error-callback': () => {
+              cbRef.current({ id: '', answer: '', token: '' });
+              switchToSvg();
+            },
+          });
+        } catch {
+          cbRef.current({ id: '', answer: '', token: '' });
+          switchToSvg();
+        }
       })
-      .catch(() => cbRef.current({ id: '', answer: '', token: '' }));
+      .catch(() => {
+        cbRef.current({ id: '', answer: '', token: '' });
+        switchToSvg();
+      });
     return () => {
       cancelled = true;
+      if (fallbackTimer.current) {
+        clearTimeout(fallbackTimer.current);
+        fallbackTimer.current = null;
+      }
     };
-  }, [mode, siteKey]);
+  }, [mode, siteKey, switchToSvg]);
 
   useEffect(() => {
     if (resetSignal === 0) return;

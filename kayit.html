@@ -24,7 +24,7 @@
   button{margin-top:16px;width:100%;background:var(--gold);border:none;color:#1a1206;font-weight:800;padding:13px;border-radius:12px;font-size:15px;cursor:pointer}
   button:hover{background:#d4944d}
   button:disabled{opacity:.6;cursor:not-allowed}
-  .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none}
+  .err{color:#fca5a5;font-size:13px;margin-top:10px;display:none;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);border-radius:10px;padding:10px 12px}
   .consent{display:flex;align-items:flex-start;gap:9px;margin-top:16px;font-size:12.5px;line-height:1.5;color:var(--muted);text-transform:none;letter-spacing:normal;font-weight:400;cursor:pointer}
   .consent input{width:17px;height:17px;margin-top:1px;accent-color:var(--gold);flex-shrink:0}
   .consent a{color:var(--gold);text-decoration:underline}
@@ -67,7 +67,7 @@
       </div>
       <label class="consent">
         <input type="checkbox" id="kvkk" required />
-        <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, onaylıyorum. <span style="color:#ef4444">*</span></span>
+        <span><a href="/kvkk" target="_blank" rel="noreferrer">KVKK Aydınlatma Metni</a>'ni okudum, aydınlatıldım. <span style="color:#ef4444">*</span></span>
       </label>
       <label class="consent">
         <input type="checkbox" id="marketing" />
@@ -104,6 +104,7 @@
   var turnstileEnabled = false;
   var turnstileToken = '';
   var verifyUserId = '';
+  var tsFallbackTimer = null;
 
   function $(id){ return document.getElementById(id); }
   function show(el){ el.style.display = 'block'; }
@@ -132,6 +133,19 @@
     }
   }
 
+  function enableSvgFallback(){
+    if (!turnstileEnabled) return;
+    turnstileEnabled = false;
+    turnstileToken = '';
+    if (tsFallbackTimer) { clearTimeout(tsFallbackTimer); tsFallbackTimer = null; }
+    try { if (window.turnstile && window.turnstile.remove) window.turnstile.remove(); } catch(e){}
+    var cf = document.getElementById('cfTurnstile');
+    if (cf) cf.classList.add('hidden');
+    document.getElementById('captchaBox').classList.remove('hidden');
+    document.getElementById('captchaAnswer').classList.remove('hidden');
+    loadCaptcha();
+  }
+
   function initCaptcha(){
     fetch('/api/captcha-config', { headers: { 'Accept': 'application/json' } })
       .then(function(r){ return r.json(); })
@@ -145,17 +159,25 @@
           var s = document.createElement('script');
           s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
           s.async = true; s.defer = true;
+          tsFallbackTimer = setTimeout(function(){
+            var hasWidget = box && box.querySelector('iframe');
+            if (!turnstileToken && !hasWidget) enableSvgFallback();
+          }, 8000);
           s.onload = function(){
             try {
               window.turnstile.render(box, {
                 sitekey: c.siteKey,
                 language: 'tr',
-                callback: function(t){ turnstileToken = t; },
+                callback: function(t){
+                  turnstileToken = t;
+                  if (tsFallbackTimer) { clearTimeout(tsFallbackTimer); tsFallbackTimer = null; }
+                },
                 'expired-callback': function(){ turnstileToken = ''; },
-                'error-callback': function(){ turnstileToken = ''; }
+                'error-callback': function(){ turnstileToken = ''; enableSvgFallback(); }
               });
-            } catch(e){}
+            } catch(e){ enableSvgFallback(); }
           };
+          s.onerror = function(){ enableSvgFallback(); };
           document.head.appendChild(s);
         } else {
           loadCaptcha();
@@ -205,8 +227,20 @@
     ev.preventDefault();
     var err = $('err'), ok = $('ok');
     setErr(err, ''); hide(ok);
-    if (turnstileEnabled ? !turnstileToken : (!captchaId || !$('captchaAnswer').value.trim())) {
+    if (turnstileEnabled && !turnstileToken) {
+      var cfBox = $('cfTurnstile');
+      if (!cfBox || !cfBox.querySelector('iframe')) {
+        enableSvgFallback();
+        setErr(err, 'Güvenlik doğrulaması tamamlanamadı. Lütfen matematik sorusunu yanıtlayıp tekrar deneyin.');
+      } else {
+        setErr(err, 'Lütfen güvenlik doğrulamasını tamamlayın.');
+      }
+      try { err.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(e){}
+      return;
+    }
+    if (!turnstileEnabled && (!captchaId || !$('captchaAnswer').value.trim())) {
       setErr(err, 'Lütfen güvenlik doğrulamasını tamamlayın.');
+      try { err.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(e){}
       return;
     }
     if (!($('kvkk').checked)) {
@@ -236,6 +270,7 @@
       })
       .catch(function(e){
         setErr(err, e.message);
+        try { err.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch(_e){}
         resetCaptchaBox();
       })
       .finally(function(){ btn.disabled = false; btn.textContent = '7 Gün Ücretsiz Başla'; });
