@@ -1,13 +1,13 @@
 import express from 'express';
 import path from 'path';
 import cors from 'cors';
+import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
 import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken, logAudit } from './src/server/db';
 import { createCaptcha, verifyCaptcha, checkCaptcha, turnstileConfigured, turnstileSiteKey, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
 import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
 import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
-import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -172,6 +172,34 @@ async function startServer() {
     });
     return false;
   }
+
+  // Polimersoft panelinden tek tıkla süper admin girişi (HMAC imzalı kısa ömürlü token)
+  app.get('/api/sso/enter', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      const secret = process.env.SSO_SHARED_SECRET || '';
+      const token = String(req.query.token || '');
+      if (secret.length < 16 || !token) return res.status(404).send('SSO kapalı');
+      const [payload, sig] = token.split('.');
+      if (!payload || !sig) return res.status(400).send('Geçersiz token');
+      const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+      const a = Buffer.from(sig);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(403).send('Geçersiz imza');
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { aud?: string; exp?: number };
+      const now = Math.floor(Date.now() / 1000);
+      if (data.aud !== 'menu' || typeof data.exp !== 'number' || data.exp < now) return res.status(403).send('Token süresi dolmuş');
+      const admin = db.getPrimarySuperAdmin();
+      if (!admin) return res.status(404).send('Süper admin bulunamadı');
+      const sessionToken = db.createSession(admin.id);
+      const tokenJson = JSON.stringify(sessionToken).replace(/</g, '\\u003c');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.send(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>Yönlendiriliyor…</title></head><body style="background:#0b0a08;color:#f5e6d3;font-family:system-ui;display:grid;place-items:center;min-height:100vh;margin:0"><p>Süper admin paneline yönlendiriliyorsunuz…</p><script>try{localStorage.setItem('qr_sa_token',${tokenJson});}catch(e){}location.replace('/super-admin');</script></body></html>`);
+    } catch {
+      return res.status(400).send('SSO hatası');
+    }
+  });
 
   // SQLite veritabanını başlat / şemayı doğrula
   initDatabase().catch((e) => {

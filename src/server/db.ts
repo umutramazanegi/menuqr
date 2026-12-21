@@ -1043,6 +1043,12 @@ export const db = {
     return licenseStatusByUserId(userId);
   },
 
+  getPrimarySuperAdmin() {
+    return conn
+      .prepare("SELECT id, username, role FROM Users WHERE role IN ('superadmin','super_admin') ORDER BY CASE WHEN id = 'admin-1' THEN 0 ELSE 1 END, id LIMIT 1")
+      .get() as { id: string; username: string; role: string } | undefined;
+  },
+
   // ---- Oturum (süper admin API'leri için) ----
   createSession(userId: string): string {
     const token = crypto.randomBytes(32).toString('hex');
