@@ -178,6 +178,20 @@
 
     <!-- Site Ayarları -->
     <div id="tabSettings" class="hidden">
+      <div class="card" style="margin-bottom:16px">
+        <div class="toolbar">
+          <div class="title">Bakım Modu</div>
+          <button class="btn small" id="maintenanceBtn">Bakım Modunu Aç</button>
+        </div>
+        <div class="formgrid" style="padding:16px">
+          <div class="field full">
+            <div id="maintenanceState" class="muted" style="font-size:12px;margin-bottom:8px"></div>
+            <label>Bakım mesajı (ziyaretçiler görür)</label>
+            <textarea id="maintenance_message" rows="2" placeholder="Sitemiz kısa süreli bakım çalışmasında. En kısa sürede tekrar hizmetinizdeyiz."></textarea>
+            <span class="muted" style="font-size:11px">Açıkken ziyaretçiler bakım ekranı görür; süper admin paneli etkilenmez.</span>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <div class="toolbar">
           <div class="title">WhatsApp / İletişim Ayarları</div>
@@ -788,6 +802,8 @@
       document.getElementById('wa_number').value=d.whatsapp_number||'';
       document.getElementById('wa_message').value=d.whatsapp_message||'';
       document.getElementById('wa_enabled').checked=!!d.whatsapp_enabled;
+      document.getElementById('maintenance_message').value=d.maintenance_message||'';
+      renderMaintenance(!!d.maintenance_mode);
       document.getElementById('legal_kvkk').value=d.kvkk_text||'';
       document.getElementById('legal_cookie').value=d.cookie_policy_text||'';
       document.getElementById('legal_privacy').value=d.privacy_policy_text||'';
@@ -805,6 +821,26 @@
       waPreview();
     }).catch(function(e){toast('Ayarlar yüklenemedi: '+e.message,'err')});
   }
+  var maintenanceMode=false;
+  function renderMaintenance(on){
+    maintenanceMode=!!on;
+    var btn=document.getElementById('maintenanceBtn');
+    var st=document.getElementById('maintenanceState');
+    if(!btn||!st)return;
+    btn.textContent=maintenanceMode?'Bakım Modunu Kapat':'Bakım Modunu Aç';
+    btn.style.background=maintenanceMode?'rgba(34,197,94,.15)':'rgba(245,158,11,.15)';
+    btn.style.borderColor=maintenanceMode?'rgba(34,197,94,.45)':'rgba(245,158,11,.45)';
+    btn.style.color=maintenanceMode?'#86efac':'#fcd34d';
+    st.innerHTML=maintenanceMode
+      ? '<span style="color:#fca5a5;font-weight:700">AÇIK</span> — Ziyaretçiler bakım ekranı görüyor. Site tamamlandığında kapatın.'
+      : '<span style="color:#86efac;font-weight:700">KAPALI</span> — Site normal yayında.';
+  }
+  document.getElementById('maintenanceBtn').addEventListener('click',function(){
+    var next=!maintenanceMode;
+    api('/api/super-admin/site-settings',{method:'POST',body:JSON.stringify({maintenance_mode:next,maintenance_message:document.getElementById('maintenance_message').value})})
+      .then(function(){renderMaintenance(next);toast(next?'Bakım modu açıldı. Ziyaretçiler bakım ekranı görüyor.':'Bakım modu kapatıldı. Site yeniden yayında.','ok')})
+      .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
   function legalStatus(){
     var ids=[['legal_kvkk','KVKK'],['legal_cookie','Çerez'],['legal_privacy','Gizlilik'],['legal_terms','Koşullar']];
     var filled=ids.filter(function(x){return (document.getElementById(x[0]).value||'').trim().length>0}).map(function(x){return x[1]});

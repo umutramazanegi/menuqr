@@ -34,6 +34,32 @@ async function startServer() {
   app.use(express.json({ limit: '10mb' }));
   app.set('trust proxy', true);
 
+  function maintenancePage(message: string): string {
+    const safe = (message || 'Sitemiz kısa süreli bakım çalışmasında. En kısa sürede tekrar hizmetinizdeyiz.')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Bakımdayız · Polimersoft QR Menü</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a08;color:#f5e6d3;font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:24px}main{max-width:480px;text-align:center}.badge{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(229,169,98,.35);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;color:#e5a962;background:rgba(229,169,98,.08)}.dot{width:7px;height:7px;border-radius:50%;background:#e5a962}h1{margin:18px 0 10px;font-size:28px;line-height:1.2}p{margin:0;color:#a49d95;line-height:1.6}.info{margin-top:24px;font-size:13px;color:#6f6862}</style></head>
+<body><main><div class="badge"><span class="dot"></span>Bakım modu</div><h1>Kısa bir bakım çalışması yapıyoruz</h1><p>${safe}</p><p class="info">Polimersoft &middot; Gaziosmanpaşa, İstanbul &middot; +90 543 507 33 42 &middot; info@polimersoft.com</p></main></body></html>`;
+  }
+
+  // Bakım modu: süper admin paneli ve API'ler açık kalır, ziyaretçiler bakım ekranı görür.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const p = req.path || '/';
+    if (
+      p.startsWith('/api') ||
+      p === '/super-admin' || p.startsWith('/super-admin/') ||
+      p.startsWith('/assets/') || p.startsWith('/@') || p.startsWith('/src/') || p.startsWith('/node_modules/') ||
+      /\.[a-z0-9]+$/i.test(p)
+    ) return next();
+    if (db.getSiteSetting('maintenance_mode') !== '1') return next();
+    res.status(503);
+    res.setHeader('Retry-After', '3600');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(maintenancePage(db.getSiteSetting('maintenance_message') || ''));
+  });
+
   // ---- Oturum / çerez yardımcıları ----
   function readCookie(req: express.Request, name: string): string | null {
     const header = req.headers['cookie'];
@@ -1155,6 +1181,8 @@ async function startServer() {
         cookie_policy_text: db.getSiteSetting('cookie_policy_text') || '',
         privacy_policy_text: db.getSiteSetting('privacy_policy_text') || '',
         terms_text: db.getSiteSetting('terms_text') || '',
+        maintenance_mode: db.getSiteSetting('maintenance_mode') === '1',
+        maintenance_message: db.getSiteSetting('maintenance_message') || '',
         resolved: db.getWhatsappConfig(),
         ...db.getSmtpSettings(),
       });
@@ -1174,6 +1202,12 @@ async function startServer() {
       }
       if (b.whatsapp_enabled !== undefined) {
         db.setSiteSetting('whatsapp_enabled', b.whatsapp_enabled ? '1' : '0');
+      }
+      if (b.maintenance_mode !== undefined) {
+        db.setSiteSetting('maintenance_mode', b.maintenance_mode === true || b.maintenance_mode === '1' || b.maintenance_mode === 'true' ? '1' : '0');
+      }
+      if (b.maintenance_message !== undefined) {
+        db.setSiteSetting('maintenance_message', String(b.maintenance_message).slice(0, 500));
       }
       for (const key of LEGAL_KEYS) {
         if (b[key] !== undefined) {
