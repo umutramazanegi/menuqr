@@ -227,7 +227,8 @@ async function startServer() {
       req.path === '/api/captcha' ||
       req.path === '/api/waiter-call' ||
       req.path === '/api/admin/login' ||
-      req.path === '/api/logout'
+      req.path === '/api/logout' ||
+      req.path.startsWith('/api/auth/')
     ) return next();
     // Oturum yoksa requireAuth ilgili rotada 401 döndürür.
     const user = authUser(req);
@@ -243,6 +244,190 @@ async function startServer() {
       });
     }
     next();
+  });
+
+  // --- Google OAuth yardımcıları ---
+  const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+  const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+  const OAUTH_STATE_COOKIE = 'g_oauth_state';
+
+  const getGoogleOrigin = (req: express.Request): string => {
+    const appUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\//i.test(appUrl)) return appUrl;
+    const xfHost = req.headers['x-forwarded-host'];
+    const host = (typeof xfHost === 'string' && xfHost.split(',')[0].trim()) || String(req.headers['host'] || '');
+    const xfProto = req.headers['x-forwarded-proto'];
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+    const proto = (typeof xfProto === 'string' && xfProto.split(',')[0].trim()) || (isLocal ? 'http' : 'https');
+    return `${proto}://${host}`;
+  };
+
+  const readOAuthCookie = (req: express.Request, name: string): string => {
+    try { return readCookie(req, name) || ''; } catch { return ''; }
+  };
+
+  const safeEqualStr = (a: string, b: string): boolean => {
+    const ba = Buffer.from(a, 'utf8');
+    const bb = Buffer.from(b, 'utf8');
+    return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+  };
+
+  const decodeIdToken = (idToken: string): any | null => {
+    try {
+      const parts = idToken.split('.');
+      if (parts.length < 2) return null;
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+    } catch {
+      return null;
+    }
+  };
+
+  const oauthErrorUrl = (from: string, code: string): string =>
+    from === 'kayit'
+      ? `/kayit?oauth_error=${encodeURIComponent(code)}`
+      : `/?admin=true&oauth_error=${encodeURIComponent(code)}`;
+
+  // --- Google OAuth: başlat ---
+  app.get('/api/auth/google', (req, res) => {
+    try {
+      const from = req.query.from === 'kayit' ? 'kayit' : 'login';
+      const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+      if (!clientId) return res.redirect(302, oauthErrorUrl(from, 'disabled'));
+      const origin = getGoogleOrigin(req);
+      const redirectUri = `${origin}/api/auth/google/callback`;
+      const state = crypto.randomBytes(16).toString('base64url') + '.' + from;
+      res.cookie(OAUTH_STATE_COOKIE, state, {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 10 * 60 * 1000,
+        secure: origin.startsWith('https://'),
+      });
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state,
+        prompt: 'select_account',
+      });
+      return res.redirect(302, `${GOOGLE_AUTH_URL}?${params.toString()}`);
+    } catch (err: any) {
+      console.warn('[Google OAuth] başlatma hatası:', err?.message || err);
+      return res.redirect(302, oauthErrorUrl('login', 'token'));
+    }
+  });
+
+  // --- Google OAuth: callback ---
+  app.get('/api/auth/google/callback', async (req, res) => {
+    const stateCookie = readOAuthCookie(req, OAUTH_STATE_COOKIE);
+    const from = stateCookie.endsWith('.kayit') ? 'kayit' : 'login';
+    const secureCookie = getGoogleOrigin(req).startsWith('https://');
+    const clearState = () =>
+      res.clearCookie(OAUTH_STATE_COOKIE, { httpOnly: true, sameSite: 'lax', path: '/', secure: secureCookie });
+    const fail = (code: string) => {
+      clearState();
+      return res.redirect(302, oauthErrorUrl(from, code));
+    };
+
+    try {
+      const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+      const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
+      if (!clientId || !clientSecret) return fail('disabled');
+      if (req.query.error) return fail('denied');
+      const code = typeof req.query.code === 'string' ? req.query.code : '';
+      const state = typeof req.query.state === 'string' ? req.query.state : '';
+      if (!stateCookie || !code || !state || !safeEqualStr(state, stateCookie)) return fail('state');
+      clearState();
+
+      const origin = getGoogleOrigin(req);
+      const redirectUri = `${origin}/api/auth/google/callback`;
+      let idToken = '';
+      try {
+        const body = new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        });
+        const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        });
+        if (!tokenRes.ok) return fail('token');
+        const tokenJson: any = await tokenRes.json();
+        idToken = typeof tokenJson?.id_token === 'string' ? tokenJson.id_token : '';
+      } catch {
+        return fail('token');
+      }
+      if (!idToken) return fail('token');
+
+      const payload = decodeIdToken(idToken);
+      if (!payload || payload.email_verified !== true || !payload.email || !payload.sub) return fail('email');
+      const email = String(payload.email).trim().toLowerCase();
+      const name = String(payload.name || '').trim() || email.split('@')[0];
+      const sub = String(payload.sub);
+      const ip = clientIp(req);
+
+      let userId = '';
+      let isSuper = false;
+      let isNewUser = false;
+      try {
+        const user = db.findUserByGoogleId(sub) || db.findUserByEmail(email);
+        if (user) {
+          if (Number(user.active ?? 1) === 0) return fail('inactive');
+          const inst = getInstitutionByUserId(user.id);
+          if (inst && Number(inst.active) === 0) return fail('inactive');
+          db.linkGoogleAccount(user.id, sub);
+          userId = user.id;
+          const role = String(user.role || '').trim();
+          isSuper = role === 'superadmin' || role === 'super_admin';
+        } else {
+          const created = db.registerGoogle({ name, email, googleId: sub, consentIp: ip });
+          userId = created.userId;
+          isNewUser = true;
+        }
+      } catch (e: any) {
+        console.warn('[Google OAuth] kayıt/eşleştirme hatası:', e?.message || e);
+        return fail('signup');
+      }
+
+      const token = db.createSession(userId);
+      setSessionCookie(res, token);
+      const publicUser = db.getPublicUser(userId);
+      if (!publicUser) return fail('signup');
+      logAudit(
+        isNewUser ? 'auth.oauth.signup' : 'auth.login.ok',
+        `Google ile ${isNewUser ? 'kayıt' : 'giriş'}: ${email.slice(0, 80)}`,
+        ip,
+        userId,
+        publicUser.institutionId ?? null
+      );
+      const dest = isSuper ? '/?admin=true' : `/?u=${encodeURIComponent(userId)}&admin=true`;
+      const safeJson = (v: any) => JSON.stringify(v).replace(/</g, '\\u003c');
+      res.setHeader('Cache-Control', 'no-store');
+      res.type('html').send(`<!doctype html>
+<html lang="tr">
+<head><meta charset="utf-8"><title>Giriş yapılıyor…</title></head>
+<body>
+<script>
+try {
+  sessionStorage.setItem('admin_token', ${safeJson(token)});
+  sessionStorage.setItem('admin_user', ${safeJson(JSON.stringify(publicUser))});
+} catch (e) {}
+window.location.replace(${safeJson(dest)});
+</script>
+<p>Yönlendiriliyorsunuz… <a href="${dest.replace(/&/g, '&amp;')}">Devam et</a></p>
+</body>
+</html>`);
+      return;
+    } catch (err: any) {
+      console.warn('[Google OAuth] callback hatası:', err?.message || err);
+      return fail('token');
+    }
   });
 
   // --- API ROUTES ---

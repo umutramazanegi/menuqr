@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS Users (
   username TEXT NOT NULL,
   pin TEXT NOT NULL,
   role TEXT DEFAULT 'user',
+  google_id TEXT,
   createdAt TEXT DEFAULT (datetime('now'))
 );
 
@@ -417,6 +418,7 @@ function ensureInstitutionSchema() {
   if (!userCols.includes('email')) conn.exec('ALTER TABLE Users ADD COLUMN email TEXT');
   if (!userCols.includes('institution_id')) conn.exec('ALTER TABLE Users ADD COLUMN institution_id INTEGER');
   if (!userCols.includes('active')) conn.exec('ALTER TABLE Users ADD COLUMN active INTEGER DEFAULT 1');
+  if (!userCols.includes('google_id')) conn.exec('ALTER TABLE Users ADD COLUMN google_id TEXT');
   // Mevcut hesaplar doğrulanmış sayılır (DEFAULT 1); yeni kayıtlar açıkça 0 yazar.
   if (!userCols.includes('email_verified')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified INTEGER DEFAULT 1');
   if (!userCols.includes('email_verified_at')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified_at TEXT');
@@ -1097,6 +1099,87 @@ export const db = {
             data.consentIp || null, crypto.randomBytes(16).toString('hex')
           );
         ensureBlankSettings(uid, String(data.institutionName).trim());
+        return id;
+      });
+      return tx();
+    })();
+    return { userId: uid, institutionId: instId, code, email };
+  },
+
+  // ---- Google OAuth ----
+  getPublicUser(userId: string) {
+    return this.getUserById(userId);
+  },
+
+  findUserByGoogleId(googleId: string) {
+    return conn
+      .prepare("SELECT * FROM Users WHERE google_id = ? AND google_id IS NOT NULL AND google_id != '' LIMIT 1")
+      .get(String(googleId || '').trim()) as any | undefined;
+  },
+
+  findUserByEmail(email: string) {
+    return conn
+      .prepare('SELECT * FROM Users WHERE LOWER(TRIM(email)) = ? LIMIT 1')
+      .get(String(email || '').trim().toLowerCase()) as any | undefined;
+  },
+
+  linkGoogleAccount(userId: string, googleId: string) {
+    conn
+      .prepare(
+        "UPDATE Users SET google_id = CASE WHEN google_id IS NULL OR google_id = '' THEN ? ELSE google_id END, email_verified = 1, email_verified_at = COALESCE(email_verified_at, datetime('now')) WHERE id = ?"
+      )
+      .run(String(googleId || '').trim(), userId);
+  },
+
+  // Google ile ilk kayıt: kurum + aktif trial lisans + doğrulanmış admin kullanıcı + boş ayarlar
+  registerGoogle(data: { name: string; email: string; googleId: string; institutionName?: string; consentIp?: string | null }) {
+    const email = String(data.email || '').trim().toLowerCase();
+    const googleId = String(data.googleId || '').trim();
+    if (!email || !googleId) throw new Error('Eksik alan');
+    if (conn.prepare('SELECT 1 FROM Users WHERE LOWER(TRIM(email)) = ?').get(email)) {
+      throw new Error('Bu e-posta zaten kullanımda');
+    }
+    if (conn.prepare("SELECT 1 FROM Users WHERE google_id = ? AND google_id IS NOT NULL AND google_id != ''").get(googleId)) {
+      throw new Error('Bu Google hesabı zaten bağlı');
+    }
+    const fullName = String(data.name || '').trim() || email.split('@')[0];
+    const instName = String(data.institutionName || '').trim() || fullName;
+
+    const baseRaw = email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const base = baseRaw.length >= 2 ? baseRaw : 'user';
+    let username = base;
+    for (let i = 0; i < 20 && conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username); i++) {
+      username = base + '_' + crypto.randomBytes(2).toString('hex');
+    }
+    if (conn.prepare('SELECT 1 FROM Users WHERE username = ?').get(username)) {
+      username = base + '_' + crypto.randomBytes(6).toString('hex');
+    }
+
+    // Google kullanıcıları için tahmin edilemeyecek, hiçbir parolayla eşleşmeyen placeholder
+    const pin = hashPassword('!google:' + crypto.randomBytes(32).toString('hex'));
+    const p = PACKAGES.trial;
+    const code = 'QR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const uid = 'u_' + crypto.randomBytes(6).toString('hex');
+    const instId = (() => {
+      const tx = conn.transaction(() => {
+        const info = conn
+          .prepare('INSERT INTO Institutions (name, code, email, user_id, active) VALUES (?, ?, ?, ?, 1)')
+          .run(instName, code, email, uid);
+        const id = Number(info.lastInsertRowid);
+        conn
+          .prepare(
+            'INSERT INTO Licenses (institution_id, package, start_date, end_date, max_items, max_categories, max_tables) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          )
+          .run(id, 'trial', todayStr(), addDaysStr(todayStr(), p.days), p.maxItems, p.maxCategories, p.maxTables);
+        conn
+          .prepare(
+            'INSERT INTO Users (id, username, pin, role, email, institution_id, active, google_id, email_verified, email_verified_at, consent_marketing, consent_at, consent_source, consent_ip, unsubscribe_token) VALUES (?, ?, ?, ?, ?, ?, 1, ?, 1, datetime(\'now\'), 0, ?, ?, ?, ?)'
+          )
+          .run(
+            uid, username, pin, 'admin', email, id, googleId,
+            new Date().toISOString(), 'google_oauth', data.consentIp || null, crypto.randomBytes(16).toString('hex')
+          );
+        ensureBlankSettings(uid, instName);
         return id;
       });
       return tx();

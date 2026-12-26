@@ -79,6 +79,30 @@ interface AdminViewProps {
   onClose: () => void;
 }
 
+const GOOGLE_OAUTH_ERRORS: Record<string, string> = {
+  disabled: 'Google ile giriş şu anda kullanılamıyor.',
+  denied: 'Google ile giriş iptal edildi.',
+  state: 'Google oturumu doğrulanamadı. Lütfen tekrar deneyin.',
+  token: 'Google ile bağlantı kurulamadı. Lütfen tekrar deneyin.',
+  email: 'Google hesabınızın e-posta adresi doğrulanmamış.',
+  inactive: 'Hesabınız pasif veya askıda olabilir.',
+  signup: 'Google hesabıyla kayıt oluşturulamadı.',
+};
+
+function oauthErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  return GOOGLE_OAUTH_ERRORS[code] || 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.';
+}
+
+const GoogleMark: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className || 'w-[18px] h-[18px]'} viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
+
 const WhatsAppIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
     <path d="M12 2C6.48 2 2 6.48 2 12c0 1.77.46 3.44 1.28 4.9L2 22l5.25-1.38A9.94 9.94 0 0 0 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2zm0 18.2c-1.55 0-3-.45-4.22-1.23l-.3-.18-3.12.82.83-3.04-.2-.31A8.16 8.16 0 0 1 3.8 12C3.8 7.48 7.48 3.8 12 3.8S20.2 7.48 20.2 12 16.52 20.2 12 20.2z" />
@@ -239,6 +263,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [usernameInput, setUsernameInput] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
+  const [oauthError] = useState<string | null>(() => {
+    try { return new URLSearchParams(window.location.search).get('oauth_error'); } catch { return null; }
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -786,6 +813,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 </p>
               </div>
 
+              {oauthErrorMessage(oauthError) && (
+                <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-3 text-xs text-red-300">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{oauthErrorMessage(oauthError)}</span>
+                </div>
+              )}
+
               {twoFactor && (
                 <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
                   <div className="space-y-1.5">
@@ -921,6 +955,24 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </button>
                 </div>
               </form>
+
+              {!twoFactor && (
+                <>
+                  <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#6f6862]">
+                    <span className="h-px flex-1 bg-white/10" />
+                    <span>veya</span>
+                    <span className="h-px flex-1 bg-white/10" />
+                  </div>
+
+                  <a
+                    href="/api/auth/google"
+                    className="w-full py-3 rounded-xl bg-white hover:bg-[#f1f1f1] text-[#1b1b1f] font-semibold text-sm transition inline-flex items-center justify-center gap-2.5 border border-white/20"
+                  >
+                    <GoogleMark className="w-[18px] h-[18px]" />
+                    Google ile devam et
+                  </a>
+                </>
+              )}
 
               <div className="mt-7 pt-5 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-[#6f6862]">
                 <a href="/kvkk" className="hover:text-[#e5a962] transition">KVKK</a>
