@@ -927,6 +927,7 @@ window.location.replace(${safeJson(dest)});
     'name', 'slogan', 'sloganEn', 'sloganKu', 'quote', 'quoteEn', 'quoteKu',
     'storyTitle', 'storyTitleEn', 'storyTitleKu', 'storyYear',
     'storyText', 'storyTextEn', 'storyTextKu', 'storyImage',
+    'logo', 'heroImage', 'galleryImage1', 'galleryImage2',
     'phone', 'phoneRaw', 'email', 'address', 'googleMapsUrl',
     'hoursWeekday', 'hoursWeekend', 'hoursNote', 'instagramUrl', 'websiteUrl',
     'adminPin',

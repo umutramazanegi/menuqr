@@ -2107,32 +2107,102 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
             </div>
 
-            {/* Hikaye görseli (içerik) */}
-            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-3">
-              <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">Hikayemiz / Tarihçe Görseli</h3>
-              <div className="flex items-center gap-4">
-                <div className="w-40 h-24 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45] flex items-center justify-center shrink-0">
-                  {settingsForm.storyImage ? (
-                    <img src={settingsForm.storyImage} alt="Story" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                  ) : (
-                    <ImageIcon className="w-8 h-8 text-[#555]" />
-                  )}
+            {/* Ana sayfa görselleri (içerik) */}
+            <div className="bg-[#14131b] p-6 rounded-2xl border border-[#252331] space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold font-cinzel text-[#f5e6d3]">Ana Sayfa Görselleri</h3>
+                  <p className="text-xs text-[#8c847d]">
+                    Ana sayfadaki kayan vitrin görsellerini ve hikaye görselini değiştirin. Seçimden sonra Kaydet'e basın.
+                  </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    setImagePickerConfig({
-                      isOpen: true,
-                      title: 'Hikaye & Tarihçe Görseli Seç / Değiştir',
-                      currentUrl: settingsForm.storyImage,
-                      onSelect: (url) => setSettingsForm({ ...settingsForm, storyImage: url }),
-                    })
-                  }
-                  className="px-4 py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center gap-1.5 transition"
+                  onClick={async () => {
+                    await onUpdateSettings(settingsForm);
+                    alert('Görseller başarıyla kaydedildi!');
+                  }}
+                  className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e5a962] hover:bg-[#d4944d] text-[#0c0c0e] font-bold text-xs shadow-md transition shrink-0"
                 >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  <span>Görsel Seç / Değiştir</span>
+                  <Save className="w-4 h-4" />
+                  <span>Kaydet</span>
                 </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  {
+                    key: 'logo',
+                    label: 'Restoran Logosu',
+                    pickerTitle: 'Restoran Logosu Seç / Değiştir',
+                    value: settingsForm.logo,
+                    contain: true,
+                    onPick: (url: string) => setSettingsForm({ ...settingsForm, logo: url }),
+                  },
+                  {
+                    key: 'heroImage',
+                    label: 'Ana Sayfa Kapak Görseli (1. Kare)',
+                    pickerTitle: 'Ana Sayfa Kapak Görseli Seç / Değiştir',
+                    value: settingsForm.heroImage,
+                    contain: false,
+                    onPick: (url: string) => setSettingsForm({ ...settingsForm, heroImage: url }),
+                  },
+                  {
+                    key: 'galleryImage1',
+                    label: 'Kayan Görsel 2',
+                    pickerTitle: 'Kayan Görsel 2 Seç / Değiştir',
+                    value: settingsForm.galleryImage1 || '',
+                    contain: false,
+                    onPick: (url: string) => setSettingsForm({ ...settingsForm, galleryImage1: url }),
+                  },
+                  {
+                    key: 'galleryImage2',
+                    label: 'Kayan Görsel 3',
+                    pickerTitle: 'Kayan Görsel 3 Seç / Değiştir',
+                    value: settingsForm.galleryImage2 || '',
+                    contain: false,
+                    onPick: (url: string) => setSettingsForm({ ...settingsForm, galleryImage2: url }),
+                  },
+                  {
+                    key: 'storyImage',
+                    label: 'Hikayemiz / Tarihçe Görseli',
+                    pickerTitle: 'Hikaye & Tarihçe Görseli Seç / Değiştir',
+                    value: settingsForm.storyImage,
+                    contain: false,
+                    onPick: (url: string) => setSettingsForm({ ...settingsForm, storyImage: url }),
+                  },
+                ].map((item) => (
+                  <div key={item.key} className="p-3.5 rounded-xl bg-[#1a1824] border border-[#2c293a] space-y-2.5">
+                    <span className="text-xs font-semibold text-[#8c847d] uppercase block">{item.label}</span>
+                    <div className="h-28 rounded-lg overflow-hidden bg-[#111018] border border-[#332f45] flex items-center justify-center">
+                      {item.value ? (
+                        <img
+                          src={item.value}
+                          alt={item.label}
+                          className={`w-full h-full ${item.contain ? 'object-contain p-2' : 'object-cover'}`}
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <ImageIcon className="w-8 h-8 text-[#555]" />
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setImagePickerConfig({
+                          isOpen: true,
+                          title: item.pickerTitle,
+                          currentUrl: item.value,
+                          onSelect: item.onPick,
+                        })
+                      }
+                      className="w-full py-2 rounded-lg bg-[#242132] hover:bg-[#312d44] text-xs font-bold text-[#e5a962] border border-[#3d3854] flex items-center justify-center gap-1.5 transition"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Görsel Seç / Değiştir</span>
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
