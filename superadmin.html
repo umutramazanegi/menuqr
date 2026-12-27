@@ -34,6 +34,11 @@
   .badge.ok{color:#86efac;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.1)}
   .badge.warn{color:#fcd34d;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.1)}
   .badge.exp{color:#fca5a5;border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.1)}
+  .badge.vip{color:#c4b5fd;border-color:rgba(139,92,246,.55);background:rgba(139,92,246,.18);display:inline-flex;align-items:center;gap:4px}
+  .preset-row{display:flex;gap:8px;flex-wrap:wrap}
+  .preset{flex:1;min-width:72px;padding:9px 8px;border-radius:10px;border:1px solid var(--border);background:#0e0d13;color:var(--text);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:.15s}
+  .preset:hover{border-color:#4a4560}
+  .preset.active{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.65);color:#ddd6fe}
   .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(229,169,98,.14);border:1px solid rgba(229,169,98,.35);color:var(--gold)}
   .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
   .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
@@ -332,6 +337,36 @@
   </div>
 </div>
 
+<!-- Geçici tam erişim (VIP Demo) modal -->
+<div class="modal" id="tempModal">
+  <div class="box">
+    <h3>Tüm Özellikleri Geçici Aç <button class="btn small ghost" data-close>✕</button></h3>
+    <form id="tempForm" class="formgrid">
+      <input type="hidden" id="tmp_inst" />
+      <div class="field full"><label>Kurum</label><div id="tmp_instName" class="muted"></div></div>
+      <div class="field full">
+        <label>Süre</label>
+        <div class="preset-row" id="tmp_presets">
+          <button type="button" class="preset" data-hours="2">2 Saat</button>
+          <button type="button" class="preset" data-hours="24">24 Saat</button>
+          <button type="button" class="preset" data-hours="48">48 Saat</button>
+          <button type="button" class="preset" data-hours="72">72 Saat</button>
+        </div>
+        <span class="muted" style="font-size:11px">Hazır süre seçin veya aşağıya özel saat girin.</span>
+      </div>
+      <div class="field"><label>Özel süre (saat)</label><input id="tmp_hours" type="number" min="0.1" step="0.5" placeholder="Örn. 12" /></div>
+      <div class="field"><label>Not (opsiyonel)</label><input id="tmp_note" placeholder="Örn. Demo görüşmesi" maxlength="500" /></div>
+      <div class="field full">
+        <span class="muted" style="font-size:11px;line-height:1.5">Geçici erişim orijinal paketi, bitiş tarihini ve deneme süresini değiştirmez; süre bitince otomatik olarak mevcut plana dönülür.</span>
+      </div>
+      <div class="actions" style="grid-column:1/-1;padding:0">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="submit" class="btn primary" id="tmpSubmitBtn">Onayla ve Aç</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Yeni kurum modal -->
 <div class="modal" id="instModal">
   <div class="box">
@@ -541,16 +576,28 @@
     if(!state.institutions.length){body.innerHTML='<tr><td colspan="8" class="empty">Henüz kurum yok.</td></tr>';return}
     body.innerHTML=state.institutions.map(function(i){
       var status=i.active?'<span class="badge ok">Aktif</span>':'<span class="badge exp">Askıda</span>';
-      return '<tr>'+
+      var tempActive=isTempActive(i);
+      var vipBadge=tempActive
+        ? '<div><span class="badge vip" data-temp-until="'+esc(i.tempFullAccessUntil||'')+'">VIP Demo Aktif ('+esc(tempRemainingText(i.tempFullAccessUntil))+' kaldı)</span></div>'
+        : '';
+      var canTemp = i.userId!=='admin-1' && (i.package!=='annual' || tempActive);
+      var tempBtn='';
+      if(tempActive){
+        tempBtn='<button class="btn small danger" data-act="tempClose" data-id="'+i.id+'">Erken Kapat</button>';
+      } else if(canTemp){
+        tempBtn='<button class="btn small" style="background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.5);color:#ddd6fe" data-act="tempOpen" data-id="'+i.id+'">Tüm Özellikleri Aç</button>';
+      }
+      return '<tr'+(tempActive?' style="background:rgba(139,92,246,.06)"':'')+'>'+
         '<td><strong>'+esc(i.name)+'</strong><div class="muted" style="font-size:11px">'+esc(i.code)+'</div></td>'+
         '<td>'+esc(i.email||'-')+'</td>'+
-        '<td><span class="pill">'+esc(i.packageName||'-')+'</span></td>'+
+        '<td><span class="pill">'+esc(i.packageName||'-')+'</span>'+vipBadge+'</td>'+
         '<td>'+esc(i.endDate||'-')+'</td>'+
-        '<td><span class="badge '+levelClass(i.level)+'">'+esc(levelText(i.daysLeft))+'</span></td>'+
+        '<td><span class="badge '+levelClass(i.level)+'">'+esc(tempActive?'VIP Demo':levelText(i.daysLeft))+'</span></td>'+
         '<td>'+esc(i.categoryCount)+' / '+esc(i.itemCount)+'</td>'+
         '<td>'+status+'</td>'+
         '<td><div class="row-actions">'+
           '<button class="btn small primary" data-act="extend" data-id="'+i.id+'">Uzat</button>'+
+          tempBtn+
           '<button class="btn small" data-act="users" data-id="'+i.id+'">Kullanıcılar</button>'+
           '<button class="btn small '+(i.active?'danger':'')+'" data-act="toggle" data-id="'+i.id+'" data-active="'+(i.active?1:0)+'">'+(i.active?'Askıya Al':'Aktifleştir')+'</button>'+
           (i.userId==='admin-1'?'':'<button class="btn small danger" data-act="delInst" data-id="'+i.id+'">Sil</button>')+
@@ -558,10 +605,35 @@
     }).join('');
     Array.prototype.forEach.call(body.querySelectorAll('button[data-act]'),function(b){b.addEventListener('click',onInstAction)});
   }
+  function isTempActive(i){
+    if(!i)return false;
+    if(i.tempFullAccessActive)return true;
+    if(i.hasFullAccess)return true;
+    var u=i.tempFullAccessUntil||i.temp_full_access_until;
+    if(!u)return false;
+    var t=Date.parse(u);
+    return Number.isFinite(t)&&t>Date.now();
+  }
+  function tempRemainingText(until){
+    var t=Date.parse(until||'');
+    if(!Number.isFinite(t)||t<=Date.now())return '0 dk';
+    var mins=Math.max(1,Math.ceil((t-Date.now())/60000));
+    var h=Math.floor(mins/60),m=mins%60;
+    if(h>0)return m>0?(h+' saat '+m+' dk'):(h+' saat');
+    return m+' dk';
+  }
   function instById(id){return state.institutions.filter(function(i){return i.id===Number(id)})[0]}
   function onInstAction(ev){
     var b=ev.currentTarget,act=b.getAttribute('data-act'),id=Number(b.getAttribute('data-id')),inst=instById(id);
     if(act==='extend'){openExtend(inst);return}
+    if(act==='tempOpen'){openTemp(inst);return}
+    if(act==='tempClose'){
+      if(!confirm(inst.name+' için geçici tam erişim kapatılsın mı? Orijinal plan ve limitlere dönülecek.'))return;
+      api('/api/super-admin/temp-access/revoke',{method:'POST',body:JSON.stringify({institutionId:id})})
+        .then(function(){toast('Geçici tam erişim kapatıldı','ok');loadInstitutions()})
+        .catch(function(e){toast('Hata: '+e.message,'err')});
+      return;
+    }
     if(act==='users'){switchTab('users');var f=document.getElementById('usersInstFilter');f.value=String(id);loadUsers(id);document.getElementById('usersFilterInfo').textContent='— '+inst.name;return}
     if(act==='toggle'){
       var active=b.getAttribute('data-active')==='1'?false:true;
@@ -636,6 +708,46 @@
         toast(label+'. Yeni bitiş: '+d.endDate+extra,'ok');closeModal('extendModal');loadInstitutions();
       })
       .catch(function(e){toast('Hata: '+e.message,'err')});
+  });
+
+  // Geçici tam erişim (VIP Demo)
+  function setTempPreset(hours){
+    Array.prototype.forEach.call(document.querySelectorAll('#tmp_presets .preset'),function(p){
+      p.classList.toggle('active',String(p.getAttribute('data-hours'))===String(hours));
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#tmp_presets .preset'),function(p){
+    p.addEventListener('click',function(){
+      var h=p.getAttribute('data-hours');
+      document.getElementById('tmp_hours').value=h;
+      setTempPreset(h);
+    });
+  });
+  document.getElementById('tmp_hours').addEventListener('input',function(){
+    var v=this.value;
+    setTempPreset(v);
+  });
+  function openTemp(inst){
+    document.getElementById('tmp_inst').value=inst.id;
+    document.getElementById('tmp_instName').textContent=inst.name+' ('+inst.code+') • Paket: '+(inst.packageName||'-')+' • Bitiş: '+(inst.endDate||'-');
+    document.getElementById('tmp_hours').value='24';
+    document.getElementById('tmp_note').value='';
+    setTempPreset('24');
+    openModal('tempModal');
+  }
+  document.getElementById('tempForm').addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var hours=Number(document.getElementById('tmp_hours').value);
+    if(!Number.isFinite(hours)||hours<=0){toast('Geçerli bir süre (saat) girin','err');return}
+    var body={institutionId:Number(document.getElementById('tmp_inst').value),hours:hours,note:document.getElementById('tmp_note').value.trim()};
+    var btn=document.getElementById('tmpSubmitBtn');btn.disabled=true;btn.textContent='Açılıyor…';
+    api('/api/super-admin/temp-access/grant',{method:'POST',body:JSON.stringify(body)})
+      .then(function(d){
+        toast('VIP Demo açıldı. Bitiş: '+String(d.until||'').replace('T',' ').slice(0,16),'ok');
+        closeModal('tempModal');loadInstitutions();
+      })
+      .catch(function(e){toast('Hata: '+e.message,'err')})
+      .finally(function(){btn.disabled=false;btn.textContent='Onayla ve Aç'});
   });
 
   // Yeni kurum

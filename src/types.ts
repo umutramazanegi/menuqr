@@ -115,6 +115,15 @@ export interface PackageFeatures {
   vipSupport: boolean;
 }
 
+export interface TempFullAccessInfo {
+  active: boolean;
+  until: string | null;
+  grantedBy: string | null;
+  reason: string | null;
+  remainingMs: number;
+  remainingMinutes: number;
+}
+
 export interface LicenseInfo {
   packageKey: string | null;
   packageName: string | null;
@@ -123,4 +132,15 @@ export interface LicenseInfo {
   maxTables: number | null;
   features: PackageFeatures;
   counts?: { items: number; categories: number; tables: number };
+  hasInstitution?: boolean;
+  expired?: boolean;
+  suspended?: boolean;
+  level?: 'ok' | 'warn' | 'expired' | 'none';
+  daysLeft?: number | null;
+  hasFullAccess?: boolean;
+  temp_full_access_until?: string | null;
+  tempFullAccessActive?: boolean;
+  tempFullAccess?: TempFullAccessInfo | null;
+  tempFullAccessReason?: string | null;
+  tempFullAccessRemainingMinutes?: number | null;
 }

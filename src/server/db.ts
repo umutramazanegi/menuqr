@@ -124,8 +124,23 @@ CREATE TABLE IF NOT EXISTS Institutions (
   phone TEXT,
   user_id TEXT,
   active INTEGER NOT NULL DEFAULT 1,
+  temp_full_access_until TEXT,
+  temp_full_access_granted_by TEXT,
+  temp_full_access_reason TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS AdminAuditLogs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id TEXT,
+  actor_email TEXT,
+  target_id TEXT,
+  action TEXT NOT NULL,
+  details TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON AdminAuditLogs(created_at);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON AdminAuditLogs(target_id);
 
 CREATE TABLE IF NOT EXISTS Licenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -329,6 +344,44 @@ export function packageLimits(pkgKey?: string | null) {
   return { maxItems: p.maxItems, maxCategories: p.maxCategories, maxTables: p.maxTables };
 }
 
+// Geçici tam erişim (VIP Demo) tüm özellikleri açar.
+export const ALL_FEATURES: PackageFeatures = {
+  multilang: true,
+  branding: true,
+  salon: true,
+  waiter: true,
+  prioritySupport: true,
+  vipSupport: true,
+};
+
+export interface TempAccessState {
+  active: boolean;
+  until: string | null;
+  grantedBy: string | null;
+  reason: string | null;
+  remainingMs: number;
+  remainingMinutes: number;
+}
+
+export function evaluateTempAccess(inst: any, now: number = Date.now()): TempAccessState {
+  const raw = inst?.temp_full_access_until;
+  if (!raw) {
+    return { active: false, until: null, grantedBy: null, reason: null, remainingMs: 0, remainingMinutes: 0 };
+  }
+  const ms = Date.parse(String(raw));
+  if (!Number.isFinite(ms) || ms <= now) {
+    return { active: false, until: null, grantedBy: null, reason: null, remainingMs: 0, remainingMinutes: 0 };
+  }
+  return {
+    active: true,
+    until: new Date(ms).toISOString(),
+    grantedBy: inst?.temp_full_access_granted_by || null,
+    reason: inst?.temp_full_access_reason || null,
+    remainingMs: ms - now,
+    remainingMinutes: Math.ceil((ms - now) / 60000),
+  };
+}
+
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -376,6 +429,13 @@ export function licenseStatusByUserId(userId: string) {
       maxItems: null as number | null, maxCategories: null as number | null, maxTables: null as number | null,
       packageName: null as string | null, packageKey: null as string | null,
       features: packageFeatures(null),
+      hasFullAccess: false,
+      temp_full_access_until: null as string | null,
+      tempFullAccessActive: false,
+      tempFullAccess: null as TempAccessState | null,
+      tempFullAccessReason: null as string | null,
+      tempFullAccessGrantedBy: null as string | null,
+      tempFullAccessRemainingMinutes: null as number | null,
     };
   }
   // Önce gerçekten aktif (status='active' + tarih aralığı) lisansı kullan;
@@ -383,17 +443,32 @@ export function licenseStatusByUserId(userId: string) {
   const activeLic = getActiveLicense(inst.id);
   const lic = activeLic || getLatestLicense(inst.id);
   const suspended = !inst.active;
+  // Geçici tam erişim (VIP Demo): süre dolduysa otomatik olarak orijinal plana dönülür.
+  const temp = evaluateTempAccess(inst);
+  const tempFields = {
+    hasFullAccess: temp.active,
+    temp_full_access_until: temp.active ? temp.until : null,
+    tempFullAccessActive: temp.active,
+    tempFullAccess: temp.active ? temp : null,
+    tempFullAccessReason: temp.active ? temp.reason : null,
+    tempFullAccessGrantedBy: temp.active ? temp.grantedBy : null,
+    tempFullAccessRemainingMinutes: temp.active ? temp.remainingMinutes : null,
+  };
   if (!lic) {
+    const expiredNoLic = temp.active ? false : true;
     return {
       hasInstitution: true, institution: inst, license: null, active: null,
-      expired: true, suspended, daysLeft: 0,
-      level: 'expired' as const, maxItems: null, maxCategories: null, maxTables: null,
-      packageName: null, packageKey: null, features: packageFeatures(null),
+      expired: expiredNoLic, suspended, daysLeft: 0,
+      level: (temp.active ? 'ok' : 'expired') as 'ok' | 'warn' | 'expired',
+      maxItems: null, maxCategories: null, maxTables: null,
+      packageName: null, packageKey: null,
+      features: temp.active ? ALL_FEATURES : packageFeatures(null),
+      ...tempFields,
     };
   }
   const daysLeft = daysBetweenStr(todayStr(), lic.end_date);
-  const expired = daysLeft < 0;
-  const level: 'ok' | 'warn' | 'expired' = expired ? 'expired' : daysLeft <= 5 ? 'warn' : 'ok';
+  const expired = temp.active ? false : daysLeft < 0;
+  const level: 'ok' | 'warn' | 'expired' = temp.active ? 'ok' : expired ? 'expired' : daysLeft <= 5 ? 'warn' : 'ok';
   const limits = packageLimits(lic.package);
   return {
     hasInstitution: true,
@@ -404,12 +479,13 @@ export function licenseStatusByUserId(userId: string) {
     suspended,
     daysLeft,
     level,
-    maxItems: lic.max_items != null ? lic.max_items : limits.maxItems,
-    maxCategories: lic.max_categories != null ? lic.max_categories : limits.maxCategories,
-    maxTables: (lic as any).max_tables != null ? (lic as any).max_tables : limits.maxTables,
+    maxItems: temp.active ? null : lic.max_items != null ? lic.max_items : limits.maxItems,
+    maxCategories: temp.active ? null : lic.max_categories != null ? lic.max_categories : limits.maxCategories,
+    maxTables: temp.active ? null : (lic as any).max_tables != null ? (lic as any).max_tables : limits.maxTables,
     packageName: PACKAGES[lic.package as PackageKey]?.name || lic.package,
     packageKey: lic.package as string,
-    features: packageFeatures(lic.package),
+    features: temp.active ? ALL_FEATURES : packageFeatures(lic.package),
+    ...tempFields,
   };
 }
 
@@ -471,6 +547,31 @@ function ensureInstitutionSchema() {
   if (!tableCols.includes('section')) conn.exec("ALTER TABLE Tables ADD COLUMN section TEXT DEFAULT 'Salon'");
   if (!tableCols.includes('status')) conn.exec("ALTER TABLE Tables ADD COLUMN status TEXT DEFAULT 'empty'");
   if (!tableCols.includes('group_id')) conn.exec('ALTER TABLE Tables ADD COLUMN group_id TEXT');
+
+  // Institutions: geçici tam erişim (VIP Demo) override kolonları
+  const instCols = (conn.prepare('PRAGMA table_info(Institutions)').all() as any[]).map((c) => c.name);
+  for (const [col, ddl] of [
+    ['temp_full_access_until', 'TEXT'],
+    ['temp_full_access_granted_by', 'TEXT'],
+    ['temp_full_access_reason', 'TEXT'],
+  ] as const) {
+    if (!instCols.includes(col)) conn.exec(`ALTER TABLE Institutions ADD COLUMN ${col} ${ddl}`);
+  }
+
+  // Süper admin denetim kayıtları (geçici erişim açma/kapatma dâhil)
+  conn.exec(`
+    CREATE TABLE IF NOT EXISTS AdminAuditLogs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id TEXT,
+      actor_email TEXT,
+      target_id TEXT,
+      action TEXT NOT NULL,
+      details TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON AdminAuditLogs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_target ON AdminAuditLogs(target_id);
+  `);
 
   // Licenses: status kolonu + tek aktif lisans normalizasyonu
   const licCols = (conn.prepare('PRAGMA table_info(Licenses)').all() as any[]).map((c) => c.name);
@@ -642,6 +743,30 @@ export function logAudit(action: string, detail: string, ip?: string | null, act
       .run(tenantId ?? null, actor || null, action, String(detail || '').slice(0, 800), ip || null, new Date().toISOString());
   } catch {
     /* log yazımı işlemi engellemez */
+  }
+}
+
+export function logAdminAudit(entry: {
+  actorId?: string | null;
+  actorEmail?: string | null;
+  targetId?: string | number | null;
+  action: string;
+  details?: any;
+}): void {
+  try {
+    const details = typeof entry.details === 'string' ? entry.details : JSON.stringify(entry.details ?? {});
+    conn
+      .prepare('INSERT INTO AdminAuditLogs (actor_id, actor_email, target_id, action, details, created_at) VALUES (?,?,?,?,?,?)')
+      .run(
+        entry.actorId ? String(entry.actorId) : null,
+        entry.actorEmail ? String(entry.actorEmail) : null,
+        entry.targetId != null ? String(entry.targetId) : null,
+        entry.action,
+        String(details).slice(0, 4000),
+        new Date().toISOString()
+      );
+  } catch {
+    /* denetim kaydı işlemi engellemez */
   }
 }
 
@@ -1280,8 +1405,105 @@ export const db = {
         maxCategories: st.maxCategories,
         itemCount,
         categoryCount: catCount,
+        hasFullAccess: !!st.hasFullAccess,
+        tempFullAccessActive: !!st.tempFullAccessActive,
+        tempFullAccessUntil: st.temp_full_access_until,
+        tempFullAccessGrantedBy: st.tempFullAccessGrantedBy,
+        tempFullAccessReason: st.tempFullAccessReason,
+        tempFullAccessRemainingMinutes: st.tempFullAccessRemainingMinutes,
       };
     });
+  },
+
+  // ---- Süper admin: geçici tam erişim (VIP Demo) ----
+  resolveInstitutionForTempAccess(institutionId?: number | null, userId?: string | null) {
+    if (institutionId && Number.isFinite(Number(institutionId))) {
+      const byId = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(Number(institutionId)) as any;
+      if (byId) return byId;
+    }
+    if (userId) {
+      const byUser = conn
+        .prepare('SELECT * FROM Institutions WHERE user_id = ? OR id = (SELECT institution_id FROM Users WHERE id = ?) LIMIT 1')
+        .get(String(userId), String(userId)) as any;
+      if (byUser) return byUser;
+    }
+    return null;
+  },
+
+  grantTempFullAccess(data: {
+    institutionId?: number | null;
+    userId?: string | null;
+    hours?: number | null;
+    minutes?: number | null;
+    note?: string | null;
+    actorId?: string | null;
+    actorEmail?: string | null;
+  }) {
+    const inst = this.resolveInstitutionForTempAccess(data.institutionId, data.userId);
+    if (!inst) throw new Error('Kurum bulunamadı');
+    let minutes = 0;
+    if (data.minutes != null && Number.isFinite(Number(data.minutes)) && Number(data.minutes) > 0) {
+      minutes = Number(data.minutes);
+    } else if (data.hours != null && Number.isFinite(Number(data.hours)) && Number(data.hours) > 0) {
+      minutes = Number(data.hours) * 60;
+    }
+    if (!(minutes > 0)) throw new Error('Geçerli bir süre girin (saat veya dakika)');
+    if (minutes > 30 * 24 * 60) throw new Error('Geçici erişim en fazla 30 gün olabilir');
+    minutes = Math.round(minutes);
+    const now = Date.now();
+    const until = new Date(now + minutes * 60000).toISOString();
+    const reason = data.note ? String(data.note).trim().slice(0, 500) : null;
+    const grantedBy = data.actorEmail || data.actorId || null;
+    conn
+      .prepare('UPDATE Institutions SET temp_full_access_until = ?, temp_full_access_granted_by = ?, temp_full_access_reason = ? WHERE id = ?')
+      .run(until, grantedBy, reason, inst.id);
+    logAdminAudit({
+      actorId: data.actorId ?? null,
+      actorEmail: data.actorEmail ?? null,
+      targetId: inst.id,
+      action: 'temp_full_access.grant',
+      details: {
+        institutionId: inst.id,
+        institutionName: inst.name,
+        institutionCode: inst.code,
+        userId: inst.user_id,
+        previousUntil: inst.temp_full_access_until ?? null,
+        durationMinutes: minutes,
+        until,
+        note: reason,
+      },
+    });
+    return { ok: true, institutionId: Number(inst.id), until, durationMinutes: minutes };
+  },
+
+  revokeTempFullAccess(data: {
+    institutionId?: number | null;
+    userId?: string | null;
+    actorId?: string | null;
+    actorEmail?: string | null;
+  }) {
+    const inst = this.resolveInstitutionForTempAccess(data.institutionId, data.userId);
+    if (!inst) throw new Error('Kurum bulunamadı');
+    const previousUntil = inst.temp_full_access_until ?? null;
+    conn
+      .prepare('UPDATE Institutions SET temp_full_access_until = NULL, temp_full_access_granted_by = NULL, temp_full_access_reason = NULL WHERE id = ?')
+      .run(inst.id);
+    logAdminAudit({
+      actorId: data.actorId ?? null,
+      actorEmail: data.actorEmail ?? null,
+      targetId: inst.id,
+      action: 'temp_full_access.revoke',
+      details: {
+        institutionId: inst.id,
+        institutionName: inst.name,
+        institutionCode: inst.code,
+        userId: inst.user_id,
+        previousUntil,
+        previousReason: inst.temp_full_access_reason ?? null,
+        note: 'Erken kapatıldı',
+      },
+    });
+    return { ok: true, institutionId: Number(inst.id) };
   },
 
   extendLicense(

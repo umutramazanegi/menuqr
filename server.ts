@@ -660,6 +660,12 @@ window.location.replace(${safeJson(dest)});
         maxTables: st.maxTables,
         features: st.features,
         counts: { items: items.length, categories: categories.length, tables: tables.length },
+        hasFullAccess: st.hasFullAccess,
+        temp_full_access_until: st.temp_full_access_until,
+        tempFullAccessActive: st.tempFullAccessActive,
+        tempFullAccess: st.tempFullAccess,
+        tempFullAccessReason: st.tempFullAccessReason,
+        tempFullAccessRemainingMinutes: st.tempFullAccessRemainingMinutes,
       };
       res.json({ settings, categories, items, tables, license });
     } catch (err: any) {
@@ -942,7 +948,12 @@ window.location.replace(${safeJson(dest)});
 
       if (isSuperRole(sessionUser)) {
         const target = q || sessionUser.id;
-        const updated = await db.updateSettings(req.body, target);
+        // Geçici erişim alanları yalnızca süper admin uçlarından yönetilir; içerik güncellemesinden çıkar.
+        const safeBody: any = { ...(req.body || {}) };
+        for (const k of Object.keys(safeBody)) {
+          if (k.toLowerCase().startsWith('temp_full_access')) delete safeBody[k];
+        }
+        const updated = await db.updateSettings(safeBody, target);
         return res.json(updated);
       }
 
@@ -1304,6 +1315,40 @@ window.location.replace(${safeJson(dest)});
     try {
       res.json({ institutions: db.listInstitutions(), packages: PACKAGES });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // ---- Süper admin: Geçici tam erişim (VIP Demo) ----
+  app.post('/api/super-admin/temp-access/grant', (req, res) => {
+    const actor = requireSuper(req, res);
+    if (!actor) return;
+    try {
+      const b = req.body || {};
+      const result = db.grantTempFullAccess({
+        institutionId: b.institutionId != null ? Number(b.institutionId) : null,
+        userId: b.userId != null ? String(b.userId) : null,
+        hours: b.hours != null ? Number(b.hours) : null,
+        minutes: b.minutes != null ? Number(b.minutes) : null,
+        note: b.note != null ? String(b.note) : null,
+        actorId: actor.id || null,
+        actorEmail: actor.email || actor.username || null,
+      });
+      res.json(result);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
+  });
+
+  app.post('/api/super-admin/temp-access/revoke', (req, res) => {
+    const actor = requireSuper(req, res);
+    if (!actor) return;
+    try {
+      const b = req.body || {};
+      const result = db.revokeTempFullAccess({
+        institutionId: b.institutionId != null ? Number(b.institutionId) : null,
+        userId: b.userId != null ? String(b.userId) : null,
+        actorId: actor.id || null,
+        actorEmail: actor.email || actor.username || null,
+      });
+      res.json(result);
+    } catch (err: any) { res.status(400).json({ error: err.message }); }
   });
 
   app.post('/api/super-admin/extend', (req, res) => {

@@ -247,13 +247,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   // Paket özellikleri (süper admin için her şey açık)
   const feat = licenseInfo?.features;
-  const canMultiLang = isSuperAdmin || !licenseInfo ? true : !!feat?.multilang;
-  const canSalon = isSuperAdmin || !licenseInfo ? true : !!feat?.salon;
-  const canWaiter = isSuperAdmin || !licenseInfo ? true : !!feat?.waiter;
-  const canBranding = isSuperAdmin || !licenseInfo ? true : !!feat?.branding;
+  // Geçici tam erişim (VIP Demo): haklar ve limitler anlık sınırsız kabul edilir.
+  const tempActiveNow = (() => {
+    const raw = licenseInfo?.temp_full_access_until;
+    if (!raw) return false;
+    const t = Date.parse(raw);
+    return Number.isFinite(t) && t > Date.now();
+  })();
+  const canMultiLang = isSuperAdmin || tempActiveNow || !licenseInfo ? true : !!feat?.multilang;
+  const canSalon = isSuperAdmin || tempActiveNow || !licenseInfo ? true : !!feat?.salon;
+  const canWaiter = isSuperAdmin || tempActiveNow || !licenseInfo ? true : !!feat?.waiter;
+  const canBranding = isSuperAdmin || tempActiveNow || !licenseInfo ? true : !!feat?.branding;
   const limitInfo = licenseInfo; // { maxItems, maxCategories, maxTables, counts }
+  const hasFullAccessNow = isSuperAdmin || tempActiveNow || !!licenseInfo?.hasFullAccess;
   const limitReached = (kind: 'items' | 'categories' | 'tables') => {
-    if (isSuperAdmin || !limitInfo) return false;
+    if (hasFullAccessNow || !limitInfo) return false;
     const max = kind === 'items' ? limitInfo.maxItems : kind === 'categories' ? limitInfo.maxCategories : limitInfo.maxTables;
     if (max == null) return false;
     const cur = kind === 'items' ? items.length : kind === 'categories' ? categories.length : tables.length;
@@ -565,14 +573,36 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   }, [isAuthenticated, isSuperAdmin]);
 
-  // Lisans durumunu yükle
+  // Lisans durumunu yükle (geçici erişim bitişini yakalamak için periyodik yenile)
   useEffect(() => {
     if (!isAuthenticated || !currentUser) return;
-    fetch(`/api/license?u=${encodeURIComponent(currentUser.id)}`)
-      .then((r) => r.json())
-      .then((d) => setLicense(d))
-      .catch(() => {});
+    let cancelled = false;
+    const loadLicense = () => {
+      fetch(`/api/license?u=${encodeURIComponent(currentUser.id)}`)
+        .then((r) => r.json())
+        .then((d) => { if (!cancelled) setLicense(d); })
+        .catch(() => {});
+    };
+    loadLicense();
+    const iv = setInterval(loadLicense, 60000);
+    return () => { cancelled = true; clearInterval(iv); };
   }, [isAuthenticated, currentUser]);
+
+  // Geçici erişim bandı için canlı saat
+  const [tempNow, setTempNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setTempNow(Date.now()), 30000);
+    return () => clearInterval(iv);
+  }, []);
+  const tempUntilRaw: string | null =
+    (license && typeof license.temp_full_access_until === 'string' && license.temp_full_access_until) ||
+    (licenseInfo && typeof licenseInfo.temp_full_access_until === 'string' && licenseInfo.temp_full_access_until) ||
+    null;
+  const tempUntilMs = tempUntilRaw ? Date.parse(tempUntilRaw) : NaN;
+  const tempAccessActive = Number.isFinite(tempUntilMs) && tempUntilMs > tempNow;
+  const tempRemainingMs = tempAccessActive ? tempUntilMs - tempNow : 0;
+  const tempRemainingHours = Math.floor(tempRemainingMs / 3600000);
+  const tempRemainingMins = Math.floor((tempRemainingMs % 3600000) / 60000);
 
   // Generate Master QR
   useEffect(() => {
@@ -998,6 +1028,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const licenseLocked =
     currentUser &&
     currentUser.role !== 'superadmin' &&
+    !tempAccessActive &&
     license &&
     license.hasInstitution &&
     (license.expired || license.suspended);
@@ -1070,7 +1101,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0c0c0e] text-[#f3f3f6] overflow-hidden">
-      {license && license.hasInstitution && license.level === 'warn' && currentUser?.role !== 'superadmin' && typeof license.daysLeft === 'number' && license.daysLeft >= 0 && (
+      {tempAccessActive && currentUser?.role !== 'superadmin' && (
+        <div className="flex-shrink-0 bg-gradient-to-r from-[#e5a962]/20 via-[#f5c278]/15 to-[#e5a962]/20 border-b border-[#e5a962]/40 text-[#f5e6d3] px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 text-center">
+          <Sparkles className="w-4 h-4 text-[#f5c278] flex-shrink-0" />
+          <span>
+            Tüm özellikler sizin için geçici olarak açılmıştır — Kalan süre:{' '}
+            <strong className="text-[#f5c278]">{tempRemainingHours} saat {tempRemainingMins} dk</strong>.
+          </span>
+        </div>
+      )}
+      {license && license.hasInstitution && license.level === 'warn' && !tempAccessActive && currentUser?.role !== 'superadmin' && typeof license.daysLeft === 'number' && license.daysLeft >= 0 && (
         <div className="flex-shrink-0 bg-amber-500/15 border-b border-amber-500/40 text-amber-200 px-4 py-2 text-xs font-semibold flex items-center justify-center gap-2">
           <AlertTriangle className="w-4 h-4" />
           Lisans sürenizin dolmasına {license.daysLeft} gün kaldı. Kesintisiz kullanım için bizimle iletişime geçin.
@@ -1104,11 +1144,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
             >
               <CreditCard className="w-3.5 h-3.5" />
               <span>
-                {license.suspended
-                  ? 'Askıda'
-                  : license.expired
-                    ? 'Lisans doldu'
-                    : `Lisans: ${license.daysLeft} gün`}
+                {tempAccessActive
+                  ? 'VIP Demo aktif'
+                  : license.suspended
+                    ? 'Askıda'
+                    : license.expired
+                      ? 'Lisans doldu'
+                      : `Lisans: ${license.daysLeft} gün`}
               </span>
             </button>
           )}
@@ -1368,7 +1410,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
         {activeTab === 'items' && (
           <div className="space-y-4">
-            <LimitBar label="Ürün limiti" current={items.length} max={isSuperAdmin ? null : limitInfo?.maxItems} />
+            <LimitBar label="Ürün limiti" current={items.length} max={hasFullAccessNow || tempAccessActive ? null : limitInfo?.maxItems} />
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-bold text-[#8c847d] uppercase tracking-wider">
@@ -1526,7 +1568,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         {/* ========================================================= */}
         {activeTab === 'categories' && (
           <div className="space-y-4">
-            <LimitBar label="Kategori limiti" current={categories.length} max={isSuperAdmin ? null : limitInfo?.maxCategories} />
+            <LimitBar label="Kategori limiti" current={categories.length} max={hasFullAccessNow || tempAccessActive ? null : limitInfo?.maxCategories} />
             <div className="flex items-center justify-between bg-[#14131b] p-4 rounded-2xl border border-[#252331]">
               <div>
                 <h3 className="text-sm font-bold text-[#f5e6d3]">Menü Kategorileri</h3>
