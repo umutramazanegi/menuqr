@@ -18,6 +18,8 @@ export interface SendMailInput {
   html: string;
   text?: string;
   replyTo?: string;
+  // true ise SMTP tanımsızken içerik (ör. geçici şifre) loglanmaz
+  sensitive?: boolean;
 }
 
 let cachedFingerprint = '';
@@ -65,8 +67,12 @@ export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; ski
     console.warn(
       `[MAIL:SMTP-YOK] Kime: ${input.to} | Konu: ${input.subject} | (SMTP ayarları süper admin panelinden tanımlanmalı)`
     );
-    const plain = input.text || input.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    console.warn(`[MAIL:SMTP-YOK] İçerik: ${plain.slice(0, 400)}`);
+    if (input.sensitive) {
+      console.warn('[MAIL:SMTP-YOK] Hassas içerik loglanmadı (geçici şifre).');
+    } else {
+      const plain = input.text || input.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      console.warn(`[MAIL:SMTP-YOK] İçerik: ${plain.slice(0, 400)}`);
+    }
     return { ok: true, skipped: true };
   }
 
@@ -86,7 +92,7 @@ export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; ski
   }
 }
 
-function layout(inner: string): string {
+function layout(inner: string, title = 'E-posta Doğrulama'): string {
   return `<!doctype html>
 <html lang="tr">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -96,7 +102,7 @@ function layout(inner: string): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#14131b;border:1px solid #2b2938;border-radius:18px;overflow:hidden;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;">
         <tr><td style="padding:26px 28px 0;">
           <div style="display:inline-block;padding:6px 12px;border-radius:999px;background:#e5a9621a;border:1px solid #e5a96259;color:#e5a962;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">${BRAND_NAME}</div>
-          <h1 style="margin:16px 0 0;font-size:21px;color:#f5e6d3;">E-posta Doğrulama</h1>
+          <h1 style="margin:16px 0 0;font-size:21px;color:#f5e6d3;">${escapeHtml(title)}</h1>
         </td></tr>
         <tr><td style="padding:14px 28px 4px;color:#a8a098;font-size:14px;line-height:1.6;">
           ${inner}
@@ -134,6 +140,44 @@ export async function sendVerificationEmail(opts: { to: string; code: string; in
     subject: `${BRAND_NAME} • E-posta Doğrulama Kodunuz`,
     html: layout(inner),
     text: `${BRAND_NAME} doğrulama kodunuz: ${opts.code} (10 dakika geçerlidir)\n\n${EMAIL_FOOTER_NOTE}`,
+  });
+}
+
+export async function sendPasswordResetEmail(opts: {
+  to: string;
+  password: string;
+  username?: string;
+  institutionName?: string;
+  mustChangePassword?: boolean;
+  loginUrl?: string;
+}) {
+  const loginUrl = opts.loginUrl || 'https://menu.polimersoft.com';
+  const greet = opts.institutionName ? `Sayın ${escapeHtml(opts.institutionName)},` : 'Merhaba,';
+  const mustNote = opts.mustChangePassword === false
+    ? ''
+    : `<p style="margin:0 0 14px;">Güvenlik nedeniyle <strong style="color:#f5e6d3;">ilk girişte şifrenizi değiştirmeniz</strong> gerekiyor.</p>`;
+  const inner = `
+    <p style="margin:0 0 14px;">${greet}</p>
+    <p style="margin:0 0 18px;">${BRAND_NAME} QR Menü hesabınızın şifresi sıfırlandı. Geçici giriş bilgileriniz aşağıdadır:</p>
+    <div style="background:#0e0d13;border:1px solid #2b2938;border-radius:12px;padding:14px 16px;margin:0 0 16px;color:#d5cec6;font-size:13px;line-height:1.7;">
+      ${opts.username ? `<div><strong style="color:#f5e6d3;">Kullanıcı adı:</strong> ${escapeHtml(opts.username)}</div>` : ''}
+      <div><strong style="color:#f5e6d3;">Geçici şifre:</strong> <span style="font-family:ui-monospace,Consolas,monospace;color:#e5a962;font-weight:800;letter-spacing:.5px;">${escapeHtml(opts.password)}</span></div>
+    </div>
+    ${mustNote}
+    <p style="margin:0 0 8px;">Giriş adresi: <a href="${escapeHtml(loginUrl)}" style="color:#e5a962;">${escapeHtml(loginUrl)}</a></p>
+    <p style="margin:0;">Bu şifreyi kimseyle paylaşmayın. Bu işlemi siz başlatmadıysanız lütfen bizimle iletişime geçin.</p>
+  `;
+  return sendMail({
+    to: opts.to,
+    subject: `${BRAND_NAME} • Şifreniz Sıfırlandı`,
+    html: layout(inner, 'Şifre Sıfırlama'),
+    text:
+      `${greet}\n${BRAND_NAME} QR Menü hesabınızın şifresi sıfırlandı.\n` +
+      (opts.username ? `Kullanıcı adı: ${opts.username}\n` : '') +
+      `Geçici şifreniz: ${opts.password}\n` +
+      (opts.mustChangePassword === false ? '' : 'İlk girişte şifrenizi değiştirmeniz gerekiyor.\n') +
+      `Giriş: ${loginUrl}\n\n${EMAIL_FOOTER_NOTE}`,
+    sensitive: true,
   });
 }
 

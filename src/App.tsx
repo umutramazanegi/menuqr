@@ -28,10 +28,12 @@ function readSiteLang(): SiteLang {
 
 export function App() {
   const urlU = new URLSearchParams(window.location.search).get('u');
-  const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true';
+  const initialImpToken = new URLSearchParams(window.location.search).get('imp_token');
+  const isAdminOpenInit = new URLSearchParams(window.location.search).get('admin') === 'true' || !!initialImpToken;
   const legalSlug = slugFromPath(window.location.pathname);
   const isLandingPage = !urlU && !legalSlug;
   const u = urlU || 'admin-1';
+  const [impReady, setImpReady] = useState(!initialImpToken);
 
   const [siteLang, setSiteLang] = useState<SiteLang>(readSiteLang);
   const handleSelectSiteLang = (l: SiteLang) => {
@@ -81,6 +83,38 @@ export function App() {
   const [isAdminOpen, setIsAdminOpen] = useState(isAdminOpenInit);
   const [isWaiterCallOpen, setIsWaiterCallOpen] = useState(false);
   const [selectedDetailItem, setSelectedDetailItem] = useState<MenuItem | null>(null);
+
+  // Süper admin "Kullanıcı Olarak Giriş Yap": URL'deki imp_token'ı oturuma al,
+  // kullanıcı bilgisini /api/me'den doğrula, URL'yi temizle ve paneli aç.
+  useEffect(() => {
+    if (!initialImpToken) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        sessionStorage.setItem('admin_token', initialImpToken);
+        const res = await fetch('/api/me', { headers: { Authorization: `Bearer ${initialImpToken}` } });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.user) {
+          try { sessionStorage.removeItem('admin_token'); sessionStorage.removeItem('admin_user'); } catch (_) {}
+          if (!cancelled) { setIsAdminOpen(true); setImpReady(true); }
+          return;
+        }
+        const user = {
+          ...d.user,
+          mustChangePassword: !!d.mustChangePassword,
+          impersonation: d.impersonation || d.user.impersonation || null,
+        };
+        try { sessionStorage.setItem('admin_user', JSON.stringify(user)); } catch (_) {}
+        if (!cancelled) { setIsAdminOpen(true); setImpReady(true); }
+        const targetU = user.id || urlU || '';
+        const clean = targetU ? `/?u=${encodeURIComponent(targetU)}&admin=true` : '/?admin=true';
+        window.history.replaceState({}, '', clean);
+      } catch (_) {
+        if (!cancelled) { setIsAdminOpen(true); setImpReady(true); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Extract table number from URL query (e.g. ?masa=4 or ?table=4)
   useEffect(() => {
@@ -346,7 +380,7 @@ export function App() {
     );
   }
 
-  if (loading) {
+  if (loading || !impReady) {
     return (
       <div className="min-h-screen bg-[#0c0c0e] flex flex-col items-center justify-center text-[#f5e6d3] space-y-4">
         <Loader2 className="w-8 h-8 text-[#e5a962] animate-spin" />

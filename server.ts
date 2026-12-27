@@ -4,9 +4,9 @@ import cors from 'cors';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import QRCode from 'qrcode';
-import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken, logAudit } from './src/server/db';
+import { db, initDatabase, DDL_SCHEMA_SQL, getDbConfig, PACKAGES, licenseStatusByUserId, getInstitutionByUserId, saveContactMessage, unsubscribeByToken, logAudit, logAdminAudit } from './src/server/db';
 import { createCaptcha, verifyCaptcha, checkCaptcha, turnstileConfigured, turnstileSiteKey, rateLimit, isValidEmail, verifyPassword } from './src/server/security';
-import { sendVerificationEmail, sendContactEmail, BRAND_NAME } from './src/server/mailer';
+import { sendVerificationEmail, sendContactEmail, sendPasswordResetEmail, BRAND_NAME } from './src/server/mailer';
 import { generateSecret, verifyTotp, otpauthUrl, isStrongPassword, isStrongUsername } from './src/server/totp';
 import dotenv from 'dotenv';
 
@@ -90,14 +90,53 @@ async function startServer() {
   function clientIp(req: express.Request): string {
     return String((req.headers['x-forwarded-for'] as string || '').split(',')[0].trim() || req.ip || 'unknown');
   }
+  // Zorunlu şifre değiştirme (must_change_password=1) sırasında açık kalan uçlar
+  const MUST_CHANGE_ALLOWED_PATHS = new Set<string>([
+    '/api/change-password',
+    '/api/logout',
+    '/api/me',
+    '/api/auth/me',
+    '/api/impersonation/stop',
+    '/api/admin/login',
+    '/api/admin/2fa',
+    '/api/health',
+    '/api/captcha',
+    '/api/captcha-config',
+    '/api/legal',
+    '/api/register',
+    '/api/verify-email',
+    '/api/resend-code',
+    '/api/unsubscribe',
+    '/api/auth/google',
+    '/api/auth/google/callback',
+  ]);
+  function isMustChangeAllowedPath(p: string): boolean {
+    return MUST_CHANGE_ALLOWED_PATHS.has(p) || p.startsWith('/api/auth/google');
+  }
+  function mustChangeBlock(res: express.Response) {
+    res.status(403).json({ error: 'MUST_CHANGE_PASSWORD', code: 'MUST_CHANGE_PASSWORD', mustChangePassword: true });
+  }
   function requireAuth(req: express.Request, res: express.Response): any | null {
     const u = authUser(req);
     if (!u) { res.status(401).json({ error: 'Oturum gerekli' }); return null; }
+    if (u.mustChangePassword && !isMustChangeAllowedPath(req.path)) { mustChangeBlock(res); return null; }
     return u;
   }
   function isSuperRole(user: any): boolean {
     const role = String(user?.role || '').trim();
     return role === 'superadmin' || role === 'super_admin';
+  }
+  function sessionUserPayload(u: any) {
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      emailVerified: Number(u.email_verified ?? 1) === 1,
+      institutionId: u.institution_id ?? null,
+      mustChangePassword: !!u.mustChangePassword,
+      impersonation: u.impersonation || null,
+    };
   }
   // İçerik (menü/masa vb.) sahibi kiracı kimliğini oturumdan türetir.
   // İstemciden gelen ?u parametresi yalnızca yetkili kiracıyla eşleşiyorsa kabul edilir.
@@ -211,8 +250,39 @@ async function startServer() {
     const u = authUser(req);
     if (!u) { res.status(401).json({ error: 'Oturum gerekli' }); return null; }
     if (!isSuperRole(u)) { res.status(403).json({ error: 'Yetkisiz' }); return null; }
+    if (u.mustChangePassword) { mustChangeBlock(res); return null; }
     return u;
   }
+
+  // Aktif oturum bilgisi (mustChangePassword + impersonation dâhil)
+  const meHandler = (req: express.Request, res: express.Response) => {
+    const u = requireAuth(req, res);
+    if (!u) return;
+    try {
+      res.json({
+        ok: true,
+        user: sessionUserPayload(u),
+        mustChangePassword: !!u.mustChangePassword,
+        impersonation: u.impersonation || null,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  };
+  app.get('/api/me', meHandler);
+  app.get('/api/auth/me', meHandler);
+
+  // Zorunlu şifre değiştirme kapısı: must_change_password=1 olan oturumlar
+  // change-password / logout / me ve zorunlu public uçlar dışında 403 alır.
+  app.use((req, res, next) => {
+    if (!req.path.startsWith('/api/')) return next();
+    if (isMustChangeAllowedPath(req.path)) return next();
+    const token = getToken(req);
+    if (!token) return next();
+    const u = db.getSessionUser(token);
+    if (!u || !u.mustChangePassword) return next();
+    return mustChangeBlock(res);
+  });
 
   // Lisans kapısı: süresi dolmuş / askıya alınmış kurumlarda yazma işlemlerini engeller
   app.use((req, res, next) => {
@@ -228,6 +298,9 @@ async function startServer() {
       req.path === '/api/waiter-call' ||
       req.path === '/api/admin/login' ||
       req.path === '/api/logout' ||
+      req.path === '/api/change-password' ||
+      req.path === '/api/impersonation/stop' ||
+      req.path === '/api/account/password' ||
       req.path.startsWith('/api/auth/')
     ) return next();
     // Oturum yoksa requireAuth ilgili rotada 401 döndürür.
@@ -714,7 +787,15 @@ window.location.replace(${safeJson(dest)});
         setSessionCookie(res, token);
         const license = licenseStatusByUserId(user.id);
         logAudit('auth.login.ok', `Giriş: ${String(username || '').slice(0, 60)}`, ip, user.id || null, null);
-        res.json({ success: true, user, token, license });
+        const mustChangePassword = !!user.mustChangePassword;
+        res.json({
+          success: true,
+          user: { ...user, mustChangePassword, impersonation: null },
+          token,
+          license,
+          mustChangePassword,
+          impersonation: null,
+        });
       } else {
         logAudit('auth.login.fail', `Başarısız giriş: ${String(username || '').slice(0, 60)}`, ip);
         res.status(401).json({ success: false, error: 'Kullanıcı adı veya şifre hatalı' });
@@ -758,7 +839,15 @@ window.location.replace(${safeJson(dest)});
       setSessionCookie(res, token);
       const user = db.getUserById(entry.userId);
       const license = licenseStatusByUserId(entry.userId);
-      res.json({ success: true, user, token, license });
+      const mustChangePassword = !!user?.mustChangePassword;
+      res.json({
+        success: true,
+        user: user ? { ...user, mustChangePassword, impersonation: null } : user,
+        token,
+        license,
+        mustChangePassword,
+        impersonation: null,
+      });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -770,6 +859,34 @@ window.location.replace(${safeJson(dest)});
       if (token) db.deleteSession(token);
       clearSessionCookie(res);
       res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Zorunlu / normal şifre değiştirme (giriş yapmış kullanıcı)
+  app.post('/api/change-password', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+    try {
+      if (user.impersonation) {
+        return res.status(403).json({ error: 'Impersonation oturumunda şifre değiştirilemez' });
+      }
+      const b = req.body || {};
+      const newPassword = String(b.newPassword ?? '');
+      const currentPassword = String(b.currentPassword ?? '');
+      if (newPassword.length < 8) return res.status(400).json({ error: 'Yeni şifre en az 8 karakter olmalı' });
+      if (newPassword.length > 200) return res.status(400).json({ error: 'Yeni şifre çok uzun' });
+      if (currentPassword) {
+        const stored = db.getPasswordHash(user.id);
+        if (!stored || !verifyPassword(currentPassword, stored)) {
+          return res.status(400).json({ error: 'Mevcut şifre hatalı' });
+        }
+      }
+      const token = getToken(req);
+      db.changePassword(user.id, newPassword, token);
+      logAudit('auth.password.change', `Şifre değiştirildi: ${String(user.username || '').slice(0, 60)}`, clientIp(req), user.id || null, user.institution_id ?? null);
+      res.json({ ok: true, mustChangePassword: false, message: 'Şifreniz güncellendi.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -824,7 +941,7 @@ window.location.replace(${safeJson(dest)});
       // Parola değiştiği için tüm oturumlar düşürüldü; yeni oturum ver.
       const token = db.createSession(user.id);
       setSessionCookie(res, token);
-      res.json({ ok: true, token, message: 'Şifreniz güncellendi. Güvenlik için diğer cihazlardaki oturumlar kapatıldı.' });
+      res.json({ ok: true, token, mustChangePassword: false, message: 'Şifreniz güncellendi. Güvenlik için diğer cihazlardaki oturumlar kapatıldı.' });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -1315,6 +1432,195 @@ window.location.replace(${safeJson(dest)});
     try {
       res.json({ institutions: db.listInstitutions(), packages: PACKAGES });
     } catch (err: any) { res.status(500).json({ error: err.message }); }
+  });
+
+  // ---- Süper admin destek araçları: şifre sıfırlama & kullanıcı olarak giriş ----
+  function generateStrongPassword(length?: number): string {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // I ve O yok
+    const lower = 'abcdefghijkmnpqrstuvwxyz'; // l ve o yok
+    const digits = '23456789'; // 0 yok
+    const symbols = '!@#$%&*?-_=+';
+    const all = upper + lower + digits + symbols;
+    const pick = (set: string) => set[crypto.randomInt(0, set.length)];
+    const len = length && length >= 8 ? length : crypto.randomInt(12, 15);
+    const chars: string[] = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+    while (chars.length < len) chars.push(pick(all));
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+  }
+
+  app.post('/api/super-admin/users/:id/reset-password', async (req, res) => {
+    const actor = requireSuper(req, res);
+    if (!actor) return;
+    try {
+      const targetId = String(req.params.id || '').trim();
+      const target = targetId ? db.getUserContact(targetId) : null;
+      if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+      if (isSuperRole(target)) return res.status(403).json({ error: 'Süper admin hesabının şifresi bu araçla sıfırlanamaz' });
+      const b = req.body || {};
+      let password = typeof b.password === 'string' && b.password.length > 0 ? b.password : '';
+      if (password) {
+        if (password.length < 4) return res.status(400).json({ error: 'Şifre en az 4 karakter olmalı' });
+        if (password.length > 200) return res.status(400).json({ error: 'Şifre çok uzun' });
+      } else {
+        password = generateStrongPassword();
+      }
+      const mustChange = b.mustChangePassword === undefined
+        ? true
+        : (b.mustChangePassword === true || b.mustChangePassword === 1 || b.mustChangePassword === '1' || b.mustChangePassword === 'true');
+      const sendEmail = b.sendEmail === true || b.sendEmail === 'true' || b.sendEmail === 1 || b.sendEmail === '1';
+      const note = b.note != null ? String(b.note).slice(0, 300) : '';
+
+      db.resetUserPassword(target.id, password, mustChange);
+
+      let emailSent = false;
+      let emailSkipped = false;
+      let emailError: string | null = null;
+      const emailTo = target.resolvedEmail;
+      if (sendEmail) {
+        if (!emailTo || !isValidEmail(emailTo)) {
+          emailError = 'Hedef kullanıcının geçerli e-posta adresi yok';
+        } else {
+          try {
+            const r = await sendPasswordResetEmail({
+              to: emailTo,
+              password,
+              username: target.username,
+              institutionName: target.institutionName || undefined,
+              mustChangePassword: mustChange,
+              loginUrl: 'https://menu.polimersoft.com',
+            });
+            emailSent = !!r.ok && !r.skipped;
+            emailSkipped = !!r.skipped;
+            if (!r.ok) emailError = r.error || 'E-posta gönderilemedi';
+          } catch (e: any) {
+            emailError = e?.message || 'E-posta gönderilemedi';
+          }
+        }
+      }
+
+      logAdminAudit({
+        actorId: actor.id || null,
+        actorEmail: actor.email || actor.username || null,
+        targetId: target.id,
+        action: 'password.reset',
+        details: {
+          userId: target.id,
+          username: target.username,
+          mustChangePassword: mustChange,
+          emailSent,
+          email: emailTo || null,
+          note: note || null,
+        },
+      });
+      res.json({
+        ok: true,
+        password,
+        userId: target.id,
+        username: target.username,
+        mustChangePassword: mustChange,
+        emailSent,
+        emailSkipped,
+        emailError: emailError || undefined,
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/super-admin/impersonate', (req, res) => {
+    const actor = requireSuper(req, res);
+    if (!actor) return;
+    try {
+      const b = req.body || {};
+      const userId = String(b.userId || '').trim();
+      if (!userId) return res.status(400).json({ error: 'userId gerekli' });
+      const target = db.getUserContact(userId);
+      if (!target) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+      if (isSuperRole(target)) return res.status(403).json({ error: 'Süper admin hesabına kullanıcı olarak giriş yapılamaz' });
+      if (!target.active) return res.status(400).json({ error: 'Hedef kullanıcı pasif durumda' });
+      const adminEmail = actor.email || actor.username || actor.id;
+      const { token, expiresAt } = db.createImpersonationSession({
+        targetUserId: target.id,
+        adminId: actor.id,
+        adminEmail,
+        minutes: 60,
+      });
+      setSessionCookie(res, token);
+      const impersonation = {
+        adminId: actor.id,
+        adminEmail,
+        targetName: target.username,
+        targetEmail: target.resolvedEmail || null,
+        expiresAt,
+      };
+      logAdminAudit({
+        actorId: actor.id || null,
+        actorEmail: actor.email || actor.username || null,
+        targetId: target.id,
+        action: 'impersonation.start',
+        details: {
+          adminId: actor.id,
+          adminEmail,
+          targetUserId: target.id,
+          targetUsername: target.username,
+          targetEmail: target.resolvedEmail || null,
+          institutionId: target.institutionId ?? null,
+          expiresAt,
+        },
+      });
+      res.json({
+        ok: true,
+        token,
+        user: { id: target.id, username: target.username, role: target.role },
+        impersonation,
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/impersonation/stop', (req, res) => {
+    try {
+      const token = getToken(req);
+      if (!token) return res.status(401).json({ error: 'Oturum gerekli' });
+      const sess = db.getSession(token);
+      if (!sess) return res.status(401).json({ error: 'Oturum bulunamadı' });
+      if (!sess.impersonator_admin_id) {
+        return res.status(400).json({ error: 'Bu oturum impersonation oturumu değil' });
+      }
+      const impMs = sess.impersonation_expires_at ? Date.parse(String(sess.impersonation_expires_at)) : NaN;
+      if (!Number.isFinite(impMs) || impMs <= Date.now()) {
+        db.deleteSession(token);
+        return res.status(401).json({ error: 'Impersonation süresi doldu' });
+      }
+      const admin = db.getUserById(String(sess.impersonator_admin_id));
+      if (!admin || !isSuperRole(admin) || admin.active === false) {
+        db.deleteSession(token);
+        return res.status(403).json({ error: 'Süper admin oturumu geçersiz' });
+      }
+      db.deleteSession(token);
+      const newToken = db.createSession(admin.id);
+      setSessionCookie(res, newToken);
+      logAdminAudit({
+        actorId: admin.id || null,
+        actorEmail: admin.email || admin.username || null,
+        targetId: sess.user_id,
+        action: 'impersonation.stop',
+        details: {
+          adminId: admin.id,
+          adminEmail: admin.email || admin.username || null,
+          targetUserId: sess.user_id,
+          expiresAt: sess.impersonation_expires_at || null,
+        },
+      });
+      res.json({ ok: true, token: newToken, redirect: '/super-admin' });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // ---- Süper admin: Geçici tam erişim (VIP Demo) ----

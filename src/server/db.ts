@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS Users (
   pin TEXT NOT NULL,
   role TEXT DEFAULT 'user',
   google_id TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
   createdAt TEXT DEFAULT (datetime('now'))
 );
 
@@ -160,7 +161,10 @@ CREATE TABLE IF NOT EXISTS Sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   created_at TEXT DEFAULT (datetime('now')),
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  impersonator_admin_id TEXT,
+  impersonator_email TEXT,
+  impersonation_expires_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS LicenseRequests (
@@ -500,6 +504,13 @@ function ensureInstitutionSchema() {
   if (!userCols.includes('email_verified_at')) conn.exec('ALTER TABLE Users ADD COLUMN email_verified_at TEXT');
   if (!userCols.includes('totp_secret')) conn.exec('ALTER TABLE Users ADD COLUMN totp_secret TEXT');
   if (!userCols.includes('totp_enabled')) conn.exec('ALTER TABLE Users ADD COLUMN totp_enabled INTEGER DEFAULT 0');
+  if (!userCols.includes('must_change_password')) conn.exec('ALTER TABLE Users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+
+  // Sessions: impersonation (süper admin olarak müşteri paneli görüntüleme) kolonları
+  const sessionCols = (conn.prepare('PRAGMA table_info(Sessions)').all() as any[]).map((c) => c.name);
+  if (!sessionCols.includes('impersonator_admin_id')) conn.exec('ALTER TABLE Sessions ADD COLUMN impersonator_admin_id TEXT');
+  if (!sessionCols.includes('impersonator_email')) conn.exec('ALTER TABLE Sessions ADD COLUMN impersonator_email TEXT');
+  if (!sessionCols.includes('impersonation_expires_at')) conn.exec('ALTER TABLE Sessions ADD COLUMN impersonation_expires_at TEXT');
   for (const [col, ddl] of [
     ['consent_marketing', 'INTEGER NOT NULL DEFAULT 0'],
     ['consent_at', 'TEXT'],
@@ -1099,12 +1110,13 @@ export const db = {
       emailVerified: Number(u.email_verified ?? 1) === 1,
       institutionId: u.institution_id ?? null,
       totpEnabled: Number(u.totp_enabled ?? 0) === 1,
+      mustChangePassword: Number(u.must_change_password ?? 0) === 1,
     };
   },
 
   // ---- Hesap & güvenlik ----
   getSecurityInfo(userId: string) {
-    const u = conn.prepare('SELECT id, username, role, email, totp_enabled FROM Users WHERE id = ?').get(userId) as any;
+    const u = conn.prepare('SELECT id, username, role, email, totp_enabled, must_change_password FROM Users WHERE id = ?').get(userId) as any;
     if (!u) return null;
     return {
       id: u.id,
@@ -1112,6 +1124,7 @@ export const db = {
       role: u.role,
       email: u.email ?? null,
       totpEnabled: Number(u.totp_enabled ?? 0) === 1,
+      mustChangePassword: Number(u.must_change_password ?? 0) === 1,
     };
   },
   getTotpSecret(userId: string): string | null {
@@ -1139,9 +1152,34 @@ export const db = {
     return u ? String(u.pin ?? '') : null;
   },
   updatePassword(userId: string, newPin: string) {
-    conn.prepare('UPDATE Users SET pin = ? WHERE id = ?').run(hashPassword(String(newPin)), userId);
+    conn.prepare('UPDATE Users SET pin = ?, must_change_password = 0 WHERE id = ?').run(hashPassword(String(newPin)), userId);
     // Parola değişince tüm oturumları (mevcut hariç) değil, tümünü düşür güvenlik için
     conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(userId);
+  },
+  // Zorunlu şifre değiştirme / ilk giriş akışı: mevcut oturum token'ı korunur, diğerleri düşürülür.
+  changePassword(userId: string, newPassword: string, keepToken?: string | null) {
+    const tx = conn.transaction(() => {
+      const info = conn
+        .prepare('UPDATE Users SET pin = ?, must_change_password = 0 WHERE id = ?')
+        .run(hashPassword(String(newPassword)), userId);
+      if (info.changes === 0) throw new Error('Kullanıcı bulunamadı');
+      if (keepToken) conn.prepare('DELETE FROM Sessions WHERE user_id = ? AND token != ?').run(userId, keepToken);
+      else conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(userId);
+    });
+    tx();
+    return true;
+  },
+  // Süper admin şifre sıfırlama: yeni hash yazar, zorunlu değiştirme bayrağını ayarlar, tüm oturumları düşürür.
+  resetUserPassword(userId: string, newPassword: string, mustChangePassword: boolean) {
+    const tx = conn.transaction(() => {
+      const info = conn
+        .prepare('UPDATE Users SET pin = ?, must_change_password = ? WHERE id = ?')
+        .run(hashPassword(String(newPassword)), mustChangePassword ? 1 : 0, userId);
+      if (info.changes === 0) throw new Error('Kullanıcı bulunamadı');
+      conn.prepare('DELETE FROM Sessions WHERE user_id = ?').run(userId);
+    });
+    tx();
+    return true;
   },
   updateUsername(userId: string, newUsername: string) {
     const uname = String(newUsername).trim();
@@ -1163,6 +1201,7 @@ export const db = {
       institutionId: u.institution_id ?? null,
       active: Number(u.active ?? 1) === 1,
       totpEnabled: Number(u.totp_enabled ?? 0) === 1,
+      mustChangePassword: Number(u.must_change_password ?? 0) === 1,
     };
   },
 
@@ -1183,15 +1222,90 @@ export const db = {
     conn.prepare('INSERT INTO Sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
     return token;
   },
-  getSessionUser(token: string) {
-    const s = conn
-      .prepare("SELECT user_id FROM Sessions WHERE token = ? AND expires_at > datetime('now')")
-      .get(token) as any;
+  // Impersonation oturumu: hedef kullanıcı adına 60 dk geçerli, aktör süper admin bilgisiyle.
+  createImpersonationSession(opts: { targetUserId: string; adminId: string; adminEmail: string; minutes?: number }) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const minutes = Math.max(1, Math.min(24 * 60, Number(opts.minutes) || 60));
+    const expiresAt = new Date(Date.now() + minutes * 60000).toISOString();
+    conn
+      .prepare(
+        'INSERT INTO Sessions (token, user_id, expires_at, impersonator_admin_id, impersonator_email, impersonation_expires_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(token, opts.targetUserId, expiresAt, opts.adminId, opts.adminEmail, expiresAt);
+    return { token, expiresAt };
+  },
+  getSession(token: string): any | null {
+    const s = conn.prepare('SELECT * FROM Sessions WHERE token = ?').get(token) as any;
+    return s || null;
+  },
+  getSessionUser(token: string): any | null {
+    const s = conn.prepare('SELECT * FROM Sessions WHERE token = ?').get(token) as any;
     if (!s) return null;
-    return conn.prepare('SELECT * FROM Users WHERE id = ? AND COALESCE(active,1) = 1').get(s.user_id) as any;
+    const expMs = s.expires_at ? Date.parse(String(s.expires_at)) : NaN;
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+      try { conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token); } catch { /* yoksay */ }
+      return null;
+    }
+    const hasImp = !!s.impersonator_admin_id && !!s.impersonation_expires_at;
+    let impAdmin: any = null;
+    if (hasImp) {
+      // Impersonation süresi geçmişse oturumu geçersiz say ve sil
+      const impMs = Date.parse(String(s.impersonation_expires_at));
+      if (!Number.isFinite(impMs) || impMs <= Date.now()) {
+        try { conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token); } catch { /* yoksay */ }
+        return null;
+      }
+      impAdmin = conn.prepare('SELECT id, username, role, email, active FROM Users WHERE id = ?').get(s.impersonator_admin_id) as any;
+      const role = String(impAdmin?.role || '').trim();
+      if (!impAdmin || Number(impAdmin.active ?? 1) !== 1 || (role !== 'superadmin' && role !== 'super_admin')) {
+        try { conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token); } catch { /* yoksay */ }
+        return null;
+      }
+    }
+    const u = conn.prepare('SELECT * FROM Users WHERE id = ? AND COALESCE(active,1) = 1').get(s.user_id) as any;
+    if (!u) return null;
+    let impersonation: any = null;
+    if (hasImp) {
+      const byUser = conn.prepare('SELECT email FROM Institutions WHERE user_id = ? LIMIT 1').get(u.id) as any;
+      const inst = byUser || (u.institution_id != null ? (conn.prepare('SELECT email FROM Institutions WHERE id = ?').get(u.institution_id) as any) : null);
+      impersonation = {
+        adminId: String(s.impersonator_admin_id),
+        adminEmail: s.impersonator_email || impAdmin?.email || impAdmin?.username || null,
+        targetName: u.username,
+        targetEmail: u.email || inst?.email || null,
+        expiresAt: s.impersonation_expires_at,
+      };
+    }
+    return {
+      ...u,
+      // Impersonation sırasında hedefin zorunlu şifre değiştirme ekranı süper admini engellemez.
+      mustChangePassword: hasImp ? false : Number(u.must_change_password ?? 0) === 1,
+      impersonation,
+    };
   },
   deleteSession(token: string) {
     conn.prepare('DELETE FROM Sessions WHERE token = ?').run(token);
+  },
+  // Süper admin araçları için hedef kullanıcı + kurum iletişim bilgisi
+  getUserContact(userId: string) {
+    const u = conn.prepare('SELECT * FROM Users WHERE id = ?').get(String(userId)) as any;
+    if (!u) return null;
+    let inst = conn.prepare('SELECT * FROM Institutions WHERE user_id = ? LIMIT 1').get(u.id) as any;
+    if (!inst && u.institution_id != null) {
+      inst = conn.prepare('SELECT * FROM Institutions WHERE id = ?').get(u.institution_id) as any;
+    }
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      email: u.email ?? null,
+      active: Number(u.active ?? 1) === 1,
+      mustChangePassword: Number(u.must_change_password ?? 0) === 1,
+      institutionId: u.institution_id ?? inst?.id ?? null,
+      institutionName: inst?.name ?? null,
+      phone: inst?.phone ?? null,
+      resolvedEmail: u.email || inst?.email || null,
+    };
   },
 
   // ---- Yeni kurum kaydı (e-posta doğrulanınca 7 gün trial) ----
@@ -1387,6 +1501,9 @@ export const db = {
       const st = licenseStatusByUserId(i.user_id);
       const itemCount = (conn.prepare('SELECT COUNT(*) c FROM MenuItems WHERE userId = ?').get(i.user_id) as any).c;
       const catCount = (conn.prepare('SELECT COUNT(*) c FROM Categories WHERE userId = ?').get(i.user_id) as any).c;
+      const owner = i.user_id
+        ? (conn.prepare('SELECT id, username, email, role, active FROM Users WHERE id = ?').get(i.user_id) as any)
+        : null;
       return {
         id: i.id,
         name: i.name,
@@ -1394,6 +1511,10 @@ export const db = {
         email: i.email,
         phone: i.phone,
         userId: i.user_id,
+        userUsername: owner?.username ?? null,
+        userEmail: owner?.email ?? null,
+        userRole: owner?.role ?? null,
+        userActive: owner ? Number(owner.active ?? 1) === 1 : false,
         active: !!i.active,
         createdAt: i.created_at,
         package: st.license?.package ?? null,
@@ -1782,6 +1903,7 @@ export const db = {
       institutionId: u.institution_id ?? null,
       institutionName: instMap[u.institution_id] ?? null,
       active: !!u.active,
+      mustChangePassword: Number(u.must_change_password ?? 0) === 1,
     }));
   },
 

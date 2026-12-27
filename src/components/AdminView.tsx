@@ -234,7 +234,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onClose,
 }) => {
   // Authentication State
-  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string } | null>(() => {
+  type ImpersonationInfo = { adminId?: string; adminEmail: string; targetName: string; targetEmail: string | null; expiresAt: string };
+  const [currentUser, setCurrentUser] = useState<{ id: string; username: string; role: string; email?: string | null; mustChangePassword?: boolean; impersonation?: ImpersonationInfo | null } | null>(() => {
     try {
       const saved = sessionStorage.getItem('admin_user');
       return saved ? JSON.parse(saved) : null;
@@ -244,6 +245,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   });
   const isAuthenticated = currentUser !== null;
   const isSuperAdmin = currentUser?.role === 'superadmin';
+  const impersonation: ImpersonationInfo | null = currentUser?.impersonation || null;
+  const mustChangePassword = !!currentUser?.mustChangePassword && !impersonation;
 
   // Paket özellikleri (süper admin için her şey açık)
   const feat = licenseInfo?.features;
@@ -276,6 +279,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Zorunlu şifre değiştirme + impersonation durumları
+  const [forcedPass, setForcedPass] = useState('');
+  const [forcedPass2, setForcedPass2] = useState('');
+  const [forcedBusy, setForcedBusy] = useState(false);
+  const [forcedError, setForcedError] = useState<string | null>(null);
+  const [forcedShowPass, setForcedShowPass] = useState(false);
+  const [impStopBusy, setImpStopBusy] = useState(false);
 
   // Güvenlik doğrulaması (Turnstile veya SVG) durumu
   const [captcha, setCaptcha] = useState<CaptchaValue>({ id: '', answer: '', token: '' });
@@ -395,6 +406,37 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const authToken = () => {
     try { return sessionStorage.getItem('admin_token'); } catch (_) { return null; }
   };
+
+  // Oturum bilgisini sunucudan tazele (mustChangePassword + impersonation dâhil)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const token = authToken();
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/me', { headers: { Authorization: `Bearer ${token}` } });
+        if (res.status === 401) {
+          try { sessionStorage.removeItem('admin_user'); sessionStorage.removeItem('admin_token'); } catch (_) {}
+          if (!cancelled) setCurrentUser(null);
+          return;
+        }
+        if (res.ok) {
+          const d = await res.json().catch(() => ({}));
+          if (!cancelled && d && d.user) {
+            const next = {
+              ...d.user,
+              mustChangePassword: !!d.mustChangePassword,
+              impersonation: d.impersonation || d.user.impersonation || null,
+            };
+            setCurrentUser(next);
+            try { sessionStorage.setItem('admin_user', JSON.stringify(next)); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    })();
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
 
   // ---- Hesap & Güvenlik ----
   const [sec, setSec] = useState<{ username: string; role: string; email: string | null; totpEnabled: boolean } | null>(null);
@@ -757,6 +799,60 @@ export const AdminView: React.FC<AdminViewProps> = ({
     }
   };
 
+  const handleForcedChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForcedError(null);
+    if (forcedPass.length < 8) { setForcedError('Yeni şifre en az 8 karakter olmalı.'); return; }
+    if (forcedPass !== forcedPass2) { setForcedError('Şifreler eşleşmiyor.'); return; }
+    const token = authToken();
+    if (!token) { setForcedError('Oturum bulunamadı. Lütfen tekrar giriş yapın.'); return; }
+    setForcedBusy(true);
+    try {
+      const res = await fetch('/api/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ newPassword: forcedPass }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Şifre güncellenemedi');
+      const updated = { ...(currentUser as any), mustChangePassword: false };
+      try { sessionStorage.setItem('admin_user', JSON.stringify(updated)); } catch (_) {}
+      setCurrentUser(updated);
+      setForcedPass(''); setForcedPass2('');
+      window.location.reload();
+    } catch (err: any) {
+      setForcedError(err?.message || 'Şifre güncellenemedi');
+    } finally {
+      setForcedBusy(false);
+    }
+  };
+
+  const handleForcedLogout = async () => {
+    const token = authToken();
+    try {
+      await fetch('/api/logout', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    } catch (_) {}
+    try { sessionStorage.removeItem('admin_user'); sessionStorage.removeItem('admin_token'); } catch (_) {}
+    setCurrentUser(null);
+  };
+
+  const handleStopImpersonation = async () => {
+    const token = authToken();
+    if (!token) { window.location.href = '/super-admin'; return; }
+    setImpStopBusy(true);
+    try {
+      const res = await fetch('/api/impersonation/stop', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'İşlem tamamlanamadı');
+      if (d.token) { try { localStorage.setItem('qr_sa_token', d.token); } catch (_) {} }
+      try { sessionStorage.removeItem('admin_token'); sessionStorage.removeItem('admin_user'); } catch (_) {}
+      window.location.href = d.redirect || '/super-admin';
+    } catch (err: any) {
+      setImpStopBusy(false);
+      alert('Hata: ' + (err?.message || 'İşlem tamamlanamadı'));
+    }
+  };
+
   // PIN Login Gate
   if (!isAuthenticated) {
     return (
@@ -925,7 +1021,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
                     <input
                       type={showPassword ? 'text' : 'password'}
-                      maxLength={8}
+                      maxLength={128}
                       value={pinInput}
                       onChange={(e) => setPinInput(e.target.value)}
                       placeholder="••••••••"
@@ -1018,6 +1114,105 @@ export const AdminView: React.FC<AdminViewProps> = ({
     );
   }
 
+  // Zorunlu şifre değiştirme ekranı (ilk giriş / süper admin sıfırlaması sonrası)
+  if (isAuthenticated && mustChangePassword) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#07070a] text-white">
+        <div className="pointer-events-none fixed inset-0">
+          <div className="absolute -top-32 -left-24 w-[42rem] h-[42rem] rounded-full bg-[#e5a962]/10 blur-[140px]" />
+          <div className="absolute -bottom-40 -right-24 w-[38rem] h-[38rem] rounded-full bg-[#b37a3c]/10 blur-[150px]" />
+          <div className="absolute inset-0 opacity-[0.04] [background-image:linear-gradient(#fff_1px,transparent_1px),linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:44px_44px]" />
+        </div>
+        <div className="relative z-10 min-h-full flex items-center justify-center p-4 sm:p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.4, ease: 'easeOut' }}
+            className="w-full max-w-md rounded-[28px] border border-white/10 bg-white/[0.03] backdrop-blur-2xl shadow-[0_30px_120px_rgba(0,0,0,0.75)] p-6 sm:p-8"
+          >
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#e5a962] to-[#b37a3c] flex items-center justify-center mb-5 shadow-[0_0_28px_rgba(229,169,98,0.4)]">
+              <KeyRound className="w-7 h-7 text-[#0b0a08]" />
+            </div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#e5a962]/10 border border-[#e5a962]/25 text-[#e5a962] text-[11px] font-bold tracking-wide uppercase mb-3">
+              <Lock className="w-3.5 h-3.5" />
+              Güvenlik Adımı
+            </div>
+            <h2 className="text-2xl font-bold text-[#f5e6d3]">Yeni Şifreni Belirle</h2>
+            <p className="text-sm text-[#8c847d] mt-1.5 leading-relaxed">
+              Geçici şifrenizle giriş yaptınız. Panele devam etmek için kendinize yeni bir şifre belirleyin.
+            </p>
+
+            {forcedError && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-3 text-xs text-red-300">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{forcedError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleForcedChangePassword} className="mt-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">Yeni Şifre</label>
+                <div className="relative group">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
+                  <input
+                    type={forcedShowPass ? 'text' : 'password'}
+                    maxLength={128}
+                    autoFocus
+                    value={forcedPass}
+                    onChange={(e) => setForcedPass(e.target.value)}
+                    placeholder="En az 8 karakter"
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-11 py-3 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForcedShowPass((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#6f6862] hover:text-[#e5a962] transition"
+                    aria-label={forcedShowPass ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  >
+                    {forcedShowPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#9a938c] uppercase tracking-wider block">Yeni Şifre (Tekrar)</label>
+                <div className="relative group">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6f6862] group-focus-within:text-[#e5a962] transition" />
+                  <input
+                    type={forcedShowPass ? 'text' : 'password'}
+                    maxLength={128}
+                    value={forcedPass2}
+                    onChange={(e) => setForcedPass2(e.target.value)}
+                    placeholder="Yeni şifrenizi tekrar girin"
+                    autoComplete="new-password"
+                    className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0e0d13]/80 border border-[#2e2c3d] text-sm text-white placeholder:text-[#5f5952] focus:outline-none focus:border-[#e5a962] focus:ring-2 focus:ring-[#e5a962]/20 transition"
+                    required
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-[#6f6862]">Şifreniz en az 8 karakter olmalıdır. Harf, rakam ve sembol kullanmanız önerilir.</p>
+              <button
+                type="submit"
+                disabled={forcedBusy || !forcedPass || !forcedPass2}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#e5a962] to-[#c98f4b] hover:from-[#f0b877] hover:to-[#d69a55] disabled:opacity-60 disabled:cursor-not-allowed text-[#0c0c0e] font-bold text-sm shadow-[0_10px_30px_rgba(229,169,98,0.25)] transition inline-flex items-center justify-center gap-2"
+              >
+                {forcedBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /> Kaydediliyor…</>) : (<>Şifreyi Kaydet ve Panele Geç <ArrowRight className="w-4 h-4" /></>)}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={handleForcedLogout}
+              className="mt-4 w-full text-center text-[11px] text-[#8c847d] hover:text-[#c8c0b6] transition"
+            >
+              Çıkış Yap
+            </button>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
   // Filtered items for management
   const displayedAdminItems =
     selectedAdminCategory === 'all'
@@ -1028,6 +1223,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const licenseLocked =
     currentUser &&
     currentUser.role !== 'superadmin' &&
+    !impersonation &&
     !tempAccessActive &&
     license &&
     license.hasInstitution &&
@@ -1101,6 +1297,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0c0c0e] text-[#f3f3f6] overflow-hidden">
+      {impersonation && (
+        <div className="flex-shrink-0 bg-gradient-to-r from-[#7c3aed]/30 via-[#e5a962]/20 to-[#7c3aed]/30 border-b-2 border-[#e5a962]/60 text-[#f5e6d3] px-4 py-2.5 text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-center">
+          <span className="inline-flex items-center gap-2">
+            <Shield className="w-4 h-4 text-[#f5c278] flex-shrink-0" />
+            <span>
+              Süper Admin olarak <strong className="text-[#f5c278]">{impersonation.targetName}</strong>
+              {impersonation.targetEmail ? ` (${impersonation.targetEmail})` : ''} hesabını görüntülüyorsunuz.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={handleStopImpersonation}
+            disabled={impStopBusy}
+            className="px-3 py-1.5 rounded-lg bg-[#e5a962] hover:bg-[#d4944d] disabled:opacity-60 text-[#0c0c0e] text-xs font-bold transition inline-flex items-center gap-1.5"
+          >
+            {impStopBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5 rotate-180" />}
+            Süper Admin Paneline Dön
+          </button>
+        </div>
+      )}
       {tempAccessActive && currentUser?.role !== 'superadmin' && (
         <div className="flex-shrink-0 bg-gradient-to-r from-[#e5a962]/20 via-[#f5c278]/15 to-[#e5a962]/20 border-b border-[#e5a962]/40 text-[#f5e6d3] px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 text-center">
           <Sparkles className="w-4 h-4 text-[#f5c278] flex-shrink-0" />

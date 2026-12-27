@@ -66,6 +66,12 @@
   .tab{padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:var(--panel);cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)}
   .tab.active{background:rgba(229,169,98,.15);border-color:rgba(229,169,98,.5);color:var(--gold)}
   .muted{color:var(--muted)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .pw-input{font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px;font-size:14px}
+  .result-box{border:1px solid rgba(34,197,94,.45);background:rgba(34,197,94,.08);border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.6}
+  .result-box.err{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08)}
+  .result-pw{font-family:ui-monospace,Consolas,monospace;font-size:16px;font-weight:800;color:var(--gold);letter-spacing:.5px;word-break:break-all}
+  .modal .box.wide{max-width:620px}
 </style>
 </head>
 <body>
@@ -438,6 +444,49 @@
   </div>
 </div>
 
+<!-- Şifre sıfırlama modal -->
+<div class="modal" id="resetPwModal">
+  <div class="box wide">
+    <h3>Şifre Sıfırla <button class="btn small ghost" data-close>✕</button></h3>
+    <form id="resetPwForm" class="formgrid">
+      <div class="field full">
+        <label>Kurum / Hedef Kullanıcı</label>
+        <div id="rp_target" class="muted" style="font-size:13px;line-height:1.5"></div>
+      </div>
+      <div class="field full">
+        <label>Yeni Şifre</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="rp_password" class="pw-input" style="flex:1;min-width:200px" autocomplete="new-password" placeholder="Otomatik üretin veya elle girin" />
+          <button type="button" class="btn small" id="rp_genBtn">Otomatik Güvenli Şifre Oluştur</button>
+          <button type="button" class="btn small" id="rp_copyBtn">Tek Tıkla Kopyala</button>
+        </div>
+        <span class="muted" style="font-size:11px">12–14 karakter; 0/O/l/I yok; en az bir büyük harf, küçük harf, rakam ve sembol içerir. Boş bırakılırsa sunucu üretir.</span>
+      </div>
+      <div class="field">
+        <label>Telefon (WhatsApp)</label>
+        <input id="rp_phone" inputmode="tel" placeholder="905551112233" />
+      </div>
+      <div class="field">
+        <label>Kayıtlı E-posta</label>
+        <input id="rp_email" readonly />
+      </div>
+      <div class="field full" style="flex-direction:row;align-items:center;gap:8px">
+        <input type="checkbox" id="rp_mustChange" checked style="width:18px;height:18px;accent-color:#e5a962" />
+        <label for="rp_mustChange" style="margin:0;text-transform:none;letter-spacing:normal;font-weight:400;font-size:13px;color:#e7e3df">İlk girişte şifresini değiştirmeye zorla</label>
+      </div>
+      <div class="field full">
+        <div id="rp_result" class="result-box" style="display:none"></div>
+      </div>
+      <div class="actions" style="grid-column:1/-1;padding:0;flex-wrap:wrap">
+        <button type="button" class="btn" data-close>Vazgeç</button>
+        <button type="button" class="btn" id="rp_waBtn" disabled style="background:rgba(37,211,102,.14);border-color:rgba(37,211,102,.45);color:#86efac">WhatsApp'tan Gönder</button>
+        <button type="button" class="btn" id="rp_emailBtn">E-posta ile Gönder</button>
+        <button type="submit" class="btn primary" id="rp_confirmBtn">Onayla ve Sıfırla</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
 (function(){
   var TOKEN_KEY='qr_sa_token';
@@ -587,8 +636,15 @@
       } else if(canTemp){
         tempBtn='<button class="btn small" style="background:rgba(139,92,246,.16);border-color:rgba(139,92,246,.5);color:#ddd6fe" data-act="tempOpen" data-id="'+i.id+'">Tüm Özellikleri Aç</button>';
       }
+      var ownerRole=String(i.userRole||'').trim();
+      var isProtected=(i.userId==='admin-1')||ownerRole==='superadmin'||ownerRole==='super_admin';
+      var toolBtns=isProtected
+        ? '<button class="btn small" disabled title="Süper admin hesabı" data-act="resetPw" data-id="'+i.id+'">Şifre Sıfırla</button>'+
+          '<button class="btn small" disabled title="Süper admin hesabı" data-act="impersonate" data-id="'+i.id+'">Kullanıcı Olarak Giriş Yap</button>'
+        : '<button class="btn small" data-act="resetPw" data-id="'+i.id+'">Şifre Sıfırla</button>'+
+          '<button class="btn small" style="background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.45);color:#bfdbfe" data-act="impersonate" data-id="'+i.id+'">Kullanıcı Olarak Giriş Yap</button>';
       return '<tr'+(tempActive?' style="background:rgba(139,92,246,.06)"':'')+'>'+
-        '<td><strong>'+esc(i.name)+'</strong><div class="muted" style="font-size:11px">'+esc(i.code)+'</div></td>'+
+        '<td><strong>'+esc(i.name)+'</strong><div class="muted" style="font-size:11px">'+esc(i.code)+(i.userUsername?' • '+esc(i.userUsername):'')+'</div></td>'+
         '<td>'+esc(i.email||'-')+'</td>'+
         '<td><span class="pill">'+esc(i.packageName||'-')+'</span>'+vipBadge+'</td>'+
         '<td>'+esc(i.endDate||'-')+'</td>'+
@@ -597,6 +653,7 @@
         '<td>'+status+'</td>'+
         '<td><div class="row-actions">'+
           '<button class="btn small primary" data-act="extend" data-id="'+i.id+'">Uzat</button>'+
+          toolBtns+
           tempBtn+
           '<button class="btn small" data-act="users" data-id="'+i.id+'">Kullanıcılar</button>'+
           '<button class="btn small '+(i.active?'danger':'')+'" data-act="toggle" data-id="'+i.id+'" data-active="'+(i.active?1:0)+'">'+(i.active?'Askıya Al':'Aktifleştir')+'</button>'+
@@ -626,6 +683,8 @@
   function onInstAction(ev){
     var b=ev.currentTarget,act=b.getAttribute('data-act'),id=Number(b.getAttribute('data-id')),inst=instById(id);
     if(act==='extend'){openExtend(inst);return}
+    if(act==='resetPw'){openResetPw(inst);return}
+    if(act==='impersonate'){startImpersonation(inst,b);return}
     if(act==='tempOpen'){openTemp(inst);return}
     if(act==='tempClose'){
       if(!confirm(inst.name+' için geçici tam erişim kapatılsın mı? Orijinal plan ve limitlere dönülecek.'))return;
@@ -1034,6 +1093,132 @@
       .catch(function(e){toast('Hata: '+e.message,'err');})
       .finally(function(){btn.disabled=false;});
   });
+
+  // ---- Destek araçları: şifre sıfırlama & kullanıcı olarak giriş ----
+  var resetTarget=null, resetDone=false, resetBusy=false, resetLastPassword='';
+  function randInt(n){ try{ var a=new Uint32Array(1); crypto.getRandomValues(a); return a[0]%n; }catch(e){ return Math.floor(Math.random()*n); } }
+  function generateStrongPassword(){
+    var upper='ABCDEFGHJKLMNPQRSTUVWXYZ', lower='abcdefghijkmnpqrstuvwxyz', digits='23456789', symbols='!@#$%&*?-_=+';
+    var all=upper+lower+digits+symbols;
+    function pick(s){return s.charAt(randInt(s.length))}
+    var len=12+randInt(3);
+    var arr=[pick(upper),pick(lower),pick(digits),pick(symbols)];
+    while(arr.length<len)arr.push(pick(all));
+    for(var i=arr.length-1;i>0;i--){var j=randInt(i+1);var t=arr[i];arr[i]=arr[j];arr[j]=t}
+    return arr.join('');
+  }
+  function isProtectedOwner(inst){
+    if(!inst)return true;
+    var role=String(inst.userRole||'').trim();
+    return inst.userId==='admin-1'||role==='superadmin'||role==='super_admin';
+  }
+  function openResetPw(inst){
+    if(!inst)return;
+    if(isProtectedOwner(inst)){toast('Süper admin hesabı için bu işlem yapılamaz','err');return}
+    resetTarget={institutionId:inst.id,userId:inst.userId,name:inst.name,code:inst.code,username:inst.userUsername||'',email:inst.userEmail||inst.email||'',phone:inst.phone||''};
+    resetDone=false; resetBusy=false; resetLastPassword='';
+    document.getElementById('rp_target').innerHTML='<strong>'+esc(inst.name)+'</strong> ('+esc(inst.code)+') • Kullanıcı: '+esc(inst.userUsername||inst.userId||'-');
+    var pw=document.getElementById('rp_password'); pw.value=generateStrongPassword(); pw.readOnly=false; pw.disabled=false;
+    document.getElementById('rp_phone').value=inst.phone||''; document.getElementById('rp_phone').disabled=false;
+    document.getElementById('rp_email').value=inst.userEmail||inst.email||'';
+    document.getElementById('rp_mustChange').checked=true; document.getElementById('rp_mustChange').disabled=false;
+    document.getElementById('rp_genBtn').disabled=false;
+    document.getElementById('rp_copyBtn').disabled=false;
+    document.getElementById('rp_confirmBtn').disabled=false;
+    document.getElementById('rp_emailBtn').disabled=false;
+    document.getElementById('rp_waBtn').disabled=true;
+    var res=document.getElementById('rp_result'); res.style.display='none'; res.className='result-box'; res.innerHTML='';
+    openModal('resetPwModal');
+  }
+  function doResetPassword(sendEmail){
+    if(!resetTarget||resetBusy)return;
+    var pw=document.getElementById('rp_password').value;
+    var must=document.getElementById('rp_mustChange').checked;
+    resetBusy=true;
+    document.getElementById('rp_confirmBtn').disabled=true;
+    document.getElementById('rp_emailBtn').disabled=true;
+    api('/api/super-admin/users/'+encodeURIComponent(resetTarget.userId)+'/reset-password',{method:'POST',body:JSON.stringify({password:pw,mustChangePassword:must,sendEmail:!!sendEmail})})
+      .then(function(d){
+        resetDone=true; resetLastPassword=d.password||pw;
+        document.getElementById('rp_password').value=resetLastPassword;
+        document.getElementById('rp_password').readOnly=true;
+        document.getElementById('rp_genBtn').disabled=true;
+        document.getElementById('rp_mustChange').disabled=true;
+        document.getElementById('rp_waBtn').disabled=false;
+        var msg='<strong>Şifre sıfırlandı.</strong> Kullanıcı: '+esc(resetTarget.username||resetTarget.userId)+'<br>Yeni geçici şifre: <span class="result-pw">'+esc(resetLastPassword)+'</span>';
+        if(must) msg+='<br>İlk girişte şifresini değiştirmesi zorunlu.';
+        if(sendEmail){
+          if(d.emailSent) msg+='<br>E-posta gönderildi: '+esc(resetTarget.email||'');
+          else if(d.emailSkipped) msg+='<br><span style="color:#fcd34d">SMTP tanımlı değil; e-posta gönderilmedi (sunucu loguna düştü).</span>';
+          else msg+='<br><span style="color:#fca5a5">E-posta gönderilemedi: '+esc(d.emailError||'bilinmeyen hata')+'</span>';
+        }
+        var res=document.getElementById('rp_result'); res.className='result-box'; res.style.display='block'; res.innerHTML=msg;
+        if(sendEmail) toast(d.emailSent?'Şifre sıfırlandı ve e-posta gönderildi':'Şifre sıfırlandı; e-posta gönderilemedi','ok');
+        else toast('Şifre sıfırlandı','ok');
+        loadInstitutions();
+      })
+      .catch(function(e){
+        var res=document.getElementById('rp_result'); res.className='result-box err'; res.style.display='block'; res.innerHTML='<strong>Hata:</strong> '+esc(e.message||'İşlem başarısız');
+        toast('Hata: '+e.message,'err');
+      })
+      .finally(function(){
+        resetBusy=false;
+        document.getElementById('rp_password').disabled=resetDone;
+        document.getElementById('rp_phone').disabled=resetDone;
+        document.getElementById('rp_confirmBtn').disabled=resetDone;
+        document.getElementById('rp_emailBtn').disabled=resetDone;
+        document.getElementById('rp_copyBtn').disabled=false;
+      });
+  }
+  function copyResetPassword(){
+    var pw=document.getElementById('rp_password');
+    var val=pw?pw.value:'';
+    if(!val){toast('Kopyalanacak şifre yok','err');return}
+    function fallback(){
+      try{ pw.focus(); pw.select(); document.execCommand('copy'); toast('Şifre kopyalandı','ok'); }
+      catch(e){ toast('Kopyalanamadı; şifreyi elle seçip kopyalayın','err'); }
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(val).then(function(){toast('Şifre kopyalandı','ok')}).catch(fallback);
+    } else fallback();
+  }
+  function normalizeWaPhone(raw){
+    var d=String(raw||'').replace(/[^\d]/g,'');
+    if(!d)return '';
+    if(d.length===11&&d.charAt(0)==='0')d='90'+d.slice(1);
+    else if(d.length===10&&d.charAt(0)==='5')d='90'+d;
+    return d.length>=10?d:'';
+  }
+  function sendResetWhatsApp(){
+    if(!resetDone){toast('Önce şifreyi sıfırlayın','err');return}
+    var phone=normalizeWaPhone(document.getElementById('rp_phone').value);
+    if(!phone){toast('Geçerli bir telefon numarası girin (ör. 905551112233)','err');return}
+    var pw=document.getElementById('rp_password').value||resetLastPassword;
+    var msg='Merhaba, Polimersoft QR Menü hesabınızın şifresi sıfırlandı. Geçici şifreniz: '+pw+'. İlk girişte şifrenizi değiştirmeniz gerekiyor. Giriş: https://menu.polimersoft.com';
+    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(msg),'_blank','noopener');
+  }
+  function startImpersonation(inst,btn){
+    if(!inst||!inst.userId)return;
+    if(isProtectedOwner(inst)){toast('Süper admin hesabına kullanıcı olarak giriş yapılamaz','err');return}
+    if(btn){btn.disabled=true;btn.textContent='Açılıyor…';}
+    api('/api/super-admin/impersonate',{method:'POST',body:JSON.stringify({userId:inst.userId})})
+      .then(function(d){
+        var url='/?u='+encodeURIComponent(d.user.id)+'&imp_token='+encodeURIComponent(d.token);
+        var w=window.open(url,'_blank');
+        if(!w){window.location.href=url;return}
+        toast(d.user.username+' hesabına kullanıcı olarak giriş yapıldı (60 dk)','ok');
+      })
+      .catch(function(e){toast('Hata: '+e.message,'err')})
+      .finally(function(){if(btn){btn.disabled=false;btn.textContent='Kullanıcı Olarak Giriş Yap';}});
+  }
+  document.getElementById('rp_genBtn').addEventListener('click',function(){
+    if(resetDone)return;
+    document.getElementById('rp_password').value=generateStrongPassword();
+  });
+  document.getElementById('rp_copyBtn').addEventListener('click',copyResetPassword);
+  document.getElementById('rp_waBtn').addEventListener('click',sendResetWhatsApp);
+  document.getElementById('rp_emailBtn').addEventListener('click',function(){doResetPassword(true)});
+  document.getElementById('resetPwForm').addEventListener('submit',function(ev){ev.preventDefault();doResetPassword(false)});
 
   // Modal helpers
   function openModal(id){document.getElementById(id).classList.add('open')}
