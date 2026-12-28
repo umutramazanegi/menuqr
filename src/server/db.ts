@@ -1973,6 +1973,157 @@ export const db = {
     return true;
   },
 
+  getHubStats() {
+    const now = new Date();
+    const dayKeys: string[] = [];
+    for (let k = 6; k >= 0; k--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - k));
+      dayKeys.push(d.toISOString().slice(0, 10));
+    }
+    const parseDate = (v: any): Date | null => {
+      if (v === null || v === undefined) return null;
+      let s = String(v).trim();
+      if (!s) return null;
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(s)) s = s.replace(' ', 'T') + 'Z';
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) s = s + 'T00:00:00Z';
+      const d = new Date(s);
+      return Number.isNaN(d.getTime()) ? null : d;
+    };
+    const toIso = (v: any): string => {
+      const d = parseDate(v);
+      return d ? d.toISOString() : '';
+    };
+    const tableExists = (name: string): boolean => !!conn
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = LOWER(?) LIMIT 1")
+      .get(name);
+
+    const institutionRows = conn
+      .prepare(
+        `SELECT i.*, u.role AS owner_role, u.email AS owner_email
+         FROM Institutions i LEFT JOIN Users u ON u.id = i.user_id`
+      )
+      .all() as any[];
+    const institutions = institutionRows.filter(
+      (i) => i.user_id !== 'admin-1' && !['superadmin', 'super_admin'].includes(String(i.owner_role || '').trim())
+    );
+
+    const trendMap: Record<string, number> = {};
+    for (const key of dayKeys) trendMap[key] = 0;
+
+    let activeLicenses = 0;
+    let trialUsers = 0;
+    const enriched = institutions.map((i) => {
+      let st: any = null;
+      try {
+        st = i.user_id ? licenseStatusByUserId(String(i.user_id)) : null;
+      } catch {
+        st = null;
+      }
+      const suspended = Number(i.active ?? 1) !== 1 || !!st?.suspended;
+      const hasLic = !!st?.license;
+      const tempActive = !!st?.tempFullAccessActive;
+      const expired = tempActive ? false : hasLic ? !!st?.expired : true;
+      const pkg = String(st?.packageKey || st?.license?.package || '');
+      if (!suspended && (tempActive || (hasLic && !expired))) activeLicenses++;
+      if (pkg === 'trial') trialUsers++;
+      const status = suspended ? 'askıda' : tempActive ? 'aktif' : (!hasLic || expired) ? 'süresi dolmuş' : pkg === 'trial' ? 'deneme' : 'aktif';
+      const created = parseDate(i.created_at);
+      if (created) {
+        const key = created.toISOString().slice(0, 10);
+        if (key in trendMap) trendMap[key]++;
+      }
+      return {
+        id: Number(i.id) || 0,
+        name: String(i.name || ''),
+        email: String(i.email || i.owner_email || ''),
+        status,
+        date: toIso(i.created_at),
+        _ms: created ? created.getTime() : 0,
+      };
+    });
+
+    const recentUsers = [...enriched]
+      .sort((a, b) => b._ms - a._ms || b.id - a.id)
+      .slice(0, 5)
+      .map((u) => ({ name: u.name, email: u.email, status: u.status, date: u.date }));
+
+    const dailyTrend = dayKeys.map((date) => ({ date, count: trendMap[date] }));
+    const newUsers7d = dailyTrend.reduce((sum, d) => sum + d.count, 0);
+
+    let pendingRequests = 0;
+    let recentRequests: any[] = [];
+    if (tableExists('LicenseRequests')) {
+      try {
+        const reqRows = conn
+          .prepare(
+            `SELECT r.*, i.name AS institutionName, i.email AS institutionEmail
+             FROM LicenseRequests r LEFT JOIN Institutions i ON i.id = r.institution_id`
+          )
+          .all() as any[];
+        pendingRequests = reqRows.filter((r) => String(r.status || '').toLowerCase() === 'pending').length;
+        recentRequests = reqRows
+          .map((r) => ({ r, ms: parseDate(r.created_at)?.getTime() ?? 0, rid: Number(r.id) || 0 }))
+          .sort((a, b) => b.ms - a.ms || b.rid - a.rid)
+          .slice(0, 5)
+          .map(({ r }) => ({
+            id: r.id,
+            name: String(r.institutionName || ''),
+            email: String(r.institutionEmail || ''),
+            type: 'Lisans Talebi',
+            date: toIso(r.created_at),
+            detail: String(r.message || '').slice(0, 180),
+          }));
+      } catch {
+        pendingRequests = 0;
+        recentRequests = [];
+      }
+    }
+
+    let unreadMessages = 0;
+    let recentMessages: any[] = [];
+    if (tableExists('contact_messages')) {
+      try {
+        const cols = (conn.prepare('PRAGMA table_info(contact_messages)').all() as any[]).map((c) => String(c.name));
+        const readCol = cols.find((c) => ['read', 'is_read', 'seen'].includes(c.toLowerCase())) || null;
+        const subjectCol = cols.find((c) => c.toLowerCase() === 'subject') || null;
+        const msgRows = conn.prepare('SELECT * FROM contact_messages').all() as any[];
+        const isRead = (r: any): boolean => readCol
+          ? (Number(r[readCol]) === 1 || r[readCol] === true || r[readCol] === '1')
+          : false;
+        unreadMessages = msgRows.filter((r) => !isRead(r)).length;
+        recentMessages = msgRows
+          .map((r) => ({ r, ms: parseDate(r.created_at)?.getTime() ?? 0, mid: Number(r.id) || 0 }))
+          .sort((a, b) => b.ms - a.ms || b.mid - a.mid)
+          .slice(0, 5)
+          .map(({ r }) => ({
+            id: r.id,
+            name: String(r.name || ''),
+            email: String(r.email || ''),
+            subject: String((subjectCol ? r[subjectCol] : r.restaurant) || ''),
+            message: String(r.message || '').slice(0, 180),
+            read: isRead(r),
+            date: toIso(r.created_at),
+          }));
+      } catch {
+        unreadMessages = 0;
+        recentMessages = [];
+      }
+    }
+
+    return {
+      totalUsers: institutions.length,
+      activeLicenses,
+      trialUsers,
+      newUsers7d,
+      pendingRequests,
+      unreadMessages,
+      recentUsers,
+      recentRequests,
+      recentMessages,
+      dailyTrend,
+    };
+  },
+
   async triggerMigration(): Promise<{ success: boolean; message: string }> {
     const ok = await initDatabase();
     return {

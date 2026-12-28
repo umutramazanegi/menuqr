@@ -60,6 +60,49 @@ async function startServer() {
     return res.send(maintenancePage(db.getSiteSetting('maintenance_message') || ''));
   });
 
+  function emptyHubStats() {
+    const trend: { date: string; count: number }[] = [];
+    const now = new Date();
+    for (let k = 6; k >= 0; k--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - k));
+      trend.push({ date: d.toISOString().slice(0, 10), count: 0 });
+    }
+    return {
+      project: 'menu',
+      status: 'degraded',
+      totalUsers: 0,
+      activeLicenses: 0,
+      trialUsers: 0,
+      newUsers7d: 0,
+      pendingRequests: 0,
+      unreadMessages: 0,
+      recentUsers: [],
+      recentRequests: [],
+      recentMessages: [],
+      dailyTrend: trend,
+    };
+  }
+
+  app.get('/api/hub/stats', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const secret = String(process.env.HUB_STATS_SECRET || '');
+    const provided = req.headers['x-hub-secret'];
+    if (!secret || typeof provided !== 'string' || !provided) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const a = crypto.createHash('sha256').update(provided, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(secret, 'utf8').digest();
+    if (!crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const stats = db.getHubStats();
+      return res.json({ project: 'menu', status: 'online', ...stats });
+    } catch {
+      return res.json(emptyHubStats());
+    }
+  });
+
   // ---- Oturum / çerez yardımcıları ----
   function readCookie(req: express.Request, name: string): string | null {
     const header = req.headers['cookie'];
@@ -109,6 +152,7 @@ async function startServer() {
     '/api/unsubscribe',
     '/api/auth/google',
     '/api/auth/google/callback',
+    '/api/hub/stats',
   ]);
   function isMustChangeAllowedPath(p: string): boolean {
     return MUST_CHANGE_ALLOWED_PATHS.has(p) || p.startsWith('/api/auth/google');
