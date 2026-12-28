@@ -1973,7 +1973,43 @@ export const db = {
     return true;
   },
 
-  getHubStats() {
+  getHubStats(excludeEmailsRaw?: unknown) {
+    const rawExclude = Array.isArray(excludeEmailsRaw)
+      ? excludeEmailsRaw.map((v) => String(v ?? '')).join(',')
+      : String(excludeEmailsRaw ?? '');
+    const exactEmails = new Set<string>();
+    const emailDomains = new Set<string>();
+    const excludeParts = rawExclude
+      .slice(0, 8000)
+      .split(',')
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 500);
+    for (const part of excludeParts) {
+      if (part.startsWith('*@')) {
+        const dom = part.slice(2).replace(/^\.+/, '').replace(/\.+$/, '');
+        if (dom && !dom.includes('@')) emailDomains.add(dom);
+      } else if (part.startsWith('@')) {
+        const dom = part.slice(1).replace(/^\.+/, '').replace(/\.+$/, '');
+        if (dom && !dom.includes('@')) emailDomains.add(dom);
+      } else if (part.includes('@')) {
+        exactEmails.add(part);
+      } else {
+        const dom = part.replace(/^\.+/, '').replace(/\.+$/, '');
+        if (dom) emailDomains.add(dom);
+      }
+    }
+    const hasExcludeRules = exactEmails.size > 0 || emailDomains.size > 0;
+    const isExcludedEmail = (value: any): boolean => {
+      if (!hasExcludeRules) return false;
+      const email = String(value ?? '').trim().toLowerCase();
+      if (!email) return false;
+      if (exactEmails.has(email)) return true;
+      const at = email.lastIndexOf('@');
+      const domain = at >= 0 ? email.slice(at + 1) : email;
+      return emailDomains.has(domain);
+    };
+
     const now = new Date();
     const dayKeys: string[] = [];
     for (let k = 6; k >= 0; k--) {
@@ -2003,9 +2039,13 @@ export const db = {
          FROM Institutions i LEFT JOIN Users u ON u.id = i.user_id`
       )
       .all() as any[];
-    const institutions = institutionRows.filter(
+    const baseInstitutions = institutionRows.filter(
       (i) => i.user_id !== 'admin-1' && !['superadmin', 'super_admin'].includes(String(i.owner_role || '').trim())
     );
+    const institutions = hasExcludeRules
+      ? baseInstitutions.filter((i) => !isExcludedEmail(i.email) && !isExcludedEmail(i.owner_email))
+      : baseInstitutions;
+    const excludedUsers = hasExcludeRules ? baseInstitutions.length - institutions.length : 0;
 
     const trendMap: Record<string, number> = {};
     for (const key of dayKeys) trendMap[key] = 0;
@@ -2062,6 +2102,7 @@ export const db = {
           .all() as any[];
         pendingRequests = reqRows.filter((r) => String(r.status || '').toLowerCase() === 'pending').length;
         recentRequests = reqRows
+          .filter((r) => !hasExcludeRules || !isExcludedEmail(r.institutionEmail))
           .map((r) => ({ r, ms: parseDate(r.created_at)?.getTime() ?? 0, rid: Number(r.id) || 0 }))
           .sort((a, b) => b.ms - a.ms || b.rid - a.rid)
           .slice(0, 5)
@@ -2092,6 +2133,7 @@ export const db = {
           : false;
         unreadMessages = msgRows.filter((r) => !isRead(r)).length;
         recentMessages = msgRows
+          .filter((r) => !hasExcludeRules || !isExcludedEmail(r.email))
           .map((r) => ({ r, ms: parseDate(r.created_at)?.getTime() ?? 0, mid: Number(r.id) || 0 }))
           .sort((a, b) => b.ms - a.ms || b.mid - a.mid)
           .slice(0, 5)
@@ -2112,6 +2154,7 @@ export const db = {
 
     return {
       totalUsers: institutions.length,
+      excludedUsers,
       activeLicenses,
       trialUsers,
       newUsers7d,

@@ -80,6 +80,7 @@ async function startServer() {
       recentRequests: [],
       recentMessages: [],
       dailyTrend: trend,
+      excludedUsers: 0,
     };
   }
 
@@ -96,7 +97,7 @@ async function startServer() {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     try {
-      const stats = db.getHubStats();
+      const stats = db.getHubStats(req.query.exclude_emails);
       return res.json({ project: 'menu', status: 'online', ...stats });
     } catch {
       return res.json(emptyHubStats());
