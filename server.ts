@@ -104,6 +104,35 @@ async function startServer() {
     }
   });
 
+  // ---- HUB bakım modu ucu (sunucudan sunucuya, x-hub-secret) ----
+  const hubMaintSecretOk = (req: express.Request): boolean => {
+    const secret = String(process.env.HUB_STATS_SECRET || '');
+    const provided = req.headers['x-hub-secret'];
+    if (!secret || typeof provided !== 'string' || !provided) return false;
+    const a = crypto.createHash('sha256').update(provided, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(secret, 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  app.get('/api/hub/maintenance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!hubMaintSecretOk(req)) return res.status(401).json({ error: 'Unauthorized' });
+    res.json({
+      mode: db.getSiteSetting('maintenance_mode') === '1',
+      message: db.getSiteSetting('maintenance_message') || '',
+    });
+  });
+  app.post('/api/hub/maintenance', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!hubMaintSecretOk(req)) return res.status(401).json({ error: 'Unauthorized' });
+    const b = req.body || {};
+    const mode = b.mode === true || b.mode === '1' || b.mode === 1;
+    const current = db.getSiteSetting('maintenance_message') || '';
+    const message = String(b.message ?? current).slice(0, 500) || current;
+    db.setSiteSetting('maintenance_mode', mode ? '1' : '0');
+    if (message) db.setSiteSetting('maintenance_message', message);
+    res.json({ ok: true, mode, message });
+  });
+
   // ---- Oturum / çerez yardımcıları ----
   function readCookie(req: express.Request, name: string): string | null {
     const header = req.headers['cookie'];
